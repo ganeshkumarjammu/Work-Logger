@@ -2,7 +2,7 @@
 
 An Obsidian add-on for this vault: a ⏱ Task Timer, a ✏️ Quick Log, and one menu for interruptions, tasks, the Inbox, meetings and reports. Every number is rebuilt from the notes, so the vault syncs cleanly between laptop and phone.
 
-The guide for using it is in the vault: `00 Home/How To Use.md` (with a full example) and `00 Home/Situations.md` (what to press when real life happens). This file is the short reference plus how to rebuild the add-on.
+The guide for using it is in the vault: `00_Home/How_To_Use.md` (with a full example) and `00_Home/Situations.md` (what to press when real life happens). This file is the short reference plus how to rebuild the add-on.
 
 ## Shortcuts
 
@@ -84,16 +84,41 @@ Everyday letters first; the rest is under "Sometimes".
    Or by hand: in File Explorer, make a `work-os-logger` folder inside the other vault's `.obsidian\plugins` folder and copy the three files into it. `.obsidian` is hidden: View → Show → Hidden items.
 2. **Turn it on.** Open the vault → Settings → Community plugins → turn community plugins on if they are off → switch on **Work OS Logger**.
 3. **Point it at the vault.** Settings → Work OS Logger → **Detect from this vault** (reads Daily notes / Periodic Notes / Templates; check the folders it fills in) → **Set up this vault** (makes the folders, Home, Tasks, All Tasks, Inbox and today's note; nothing existing is changed).
-4. **Copy the templates (recommended).** The add-on does not copy templates. Without them, task notes get a bare built-in starter (title, Asked, Time Log). Copy `90 Templates/Task Note.md` and `90 Templates/Daily.md` into the templates folder set in step 3. Keep the `## 2 Gather` and `## Time Log` headings: the add-on writes under them.
-5. **Optional:** copy the guide pages from `00 Home` (How To Use, Situations, Task Procedure) if you want the guide in that vault too.
+4. **Copy the templates (recommended).** The add-on does not copy templates. Without them, task notes get a bare built-in starter (title, Asked, Time Log). Copy `90_Templates/Task_Note.md` and `90_Templates/Daily.md` into the templates folder set in step 3. Keep the `## 2 Gather` and `## Time Log` headings: the add-on writes under them.
+5. **Optional:** copy the guide pages from `00_Home` (How To Use, Situations, Task Procedure) if you want the guide in that vault too.
 6. Press **Ctrl+Shift+K** (⏱ Task Timer), **Ctrl+Shift+J** (✏️ Quick Log) or **Ctrl+Shift+M** (menu). A clashing key is reported a few seconds after start-up; Menu → K checks again.
 
 **Updating it later:** after a rebuild here, copy the same three files again (`data.json` in the other vault stays, so its settings are kept), then turn the add-on off and on there. The menu footer shows the loaded version. Settings are per vault, so changing folders in one vault never affects another.
 
 Settings you can change: every folder (daily, weekly, tasks, projects, templates, inbox, meetings, archive, the Work OS notes folder), the daily note name format (any date format, subfolders allowed, e.g. `YYYY/MM/YYYY-MM-DD`), the daily template, the time-log heading (any level, e.g. `### ⏱ Log`), where Quick Log writes (time log or notes heading), the notes heading, newest-at-the-top, Write to, daily goal, the forgotten-timer check, weekends and meeting names. Lines under the old `## Time Log` heading keep counting after the heading is changed. Changing a folder does not move existing notes.
+
+## Folder layout and names
+
+```
+00_Home/        Home, Now, File_History, the guides
+01_Inbox/       Inbox.md, new notes land here
+02_Journal/     Daily/ Weekly/ Monthly/ Quarterly/ Yearly/  (Days.base)
+03_Work/        Tasks.md, All_Tasks.md, Task_Board.base
+   Tasks/       one-off task notes (no project)
+   Projects/    Projects_Index.md, one folder per project:
+      Team_Offsite/  Team_Offsite.md, _Info, _Learning, _Explain, Tasks/
+04_Knowledge/   How-To/, Issues_Solved/, Tools/
+05_Company/     Processes/, Products/
+06_People/      people notes, Meetings/
+07_Growth/      lessons, skills, Proof_of_Work, Ideas/, Experiments/
+90_Templates/   Daily, Task_Note, Project, Project_Info, Weekly_Review …
+99_Archive/
+```
+
+**Names have no spaces.** Words are joined with `_`; hyphens stay only where they already belong (dates `2026-11-25`, weeks `2026-W02`, words like `How-To`), so every separator has one job: `06_People/Meetings/2026-01-06_Weekly_Meeting.md`. The add-on names new notes this way too: *Call the supplier* becomes `Call_the_supplier.md`, while the heading inside keeps the words as typed. Templates are found as `Task_Note.md` first, then the old spaced name, so older vaults keep working.
+
+**Why tasks and projects share `03_Work`:** a task note is the same thing (`type: task`) whether it belongs to a project or not, and the add-on finds tasks by that property, not by folder. Two top-level folders only made you choose "which folder?" every time and look in two places. Now one-off tasks go in `03_Work/Tasks/`, project tasks in `03_Work/Projects/<Project>/Tasks/`, and the lists sit on top. In Settings the *Tasks folder* is `03_Work` and the *Projects folder* is `03_Work/Projects`.
+
+**Journal subfolders:** the daily notes folder is `02_Journal/Daily`, weekly reports go to `02_Journal/Weekly`, and Periodic Notes is set to `Monthly/`, `Quarterly/` and `Yearly/` under `02_Journal`.
+
 ## Where things are written
 
-| What | Task note | Daily note (`01 Journal/YYYY-MM-DD.md`) |
+| What | Task note | Daily note (`02_Journal/Daily/YYYY-MM-DD.md`) |
 |---|---|---|
 | Timed session | `## Time Log`: `- 2026-11-18 14:00-14:20 [mins:: 20] 🔨 what` | `## Time Log`: `- 14:00-14:20 [mins:: 20] 🔨 [[Task]] · [[Project]] — what` |
 | Quick Log | `## Time Log`: `- 2026-11-18 14:12 📝 text (12m in) #tag` | `## Time Log`: `- 14:12 📝 [[Task]] — text #tag` |
@@ -102,12 +127,12 @@ Settings you can change: every folder (daily, weekly, tasks, projects, templates
 
 "Write to" (on the Task Timer and Quick Log screens) decides which of the two columns gets the line. Interruptions and work with no task always go to the daily note. The scoreboard, streak and weekly report count only the `[mins:: ]` lines in the daily notes.
 
-The Task Note template (`90 Templates/Task Note.md`) starts with an *At a glance* box (next action, blocked by), then the 7 steps, a collapsed keys reminder, and `## Time Log` last. Keep `## 2 Gather` and `## Time Log` named as they are: the add-on writes under them.
+The Task_Note template (`90_Templates/Task_Note.md`) starts with an *At a glance* box (next action, blocked by), then the 7 steps, a collapsed keys reminder, and `## Time Log` last. Keep `## 2 Gather` and `## Time Log` named as they are: the add-on writes under them.
 
 Task note properties used: `status` (todo, doing, waiting, done), `project`, `due` (YYYY-MM-DD), `priority` (high, medium, low), `actual_mins`, `last_worked`, `done`.
 Checkbox lines anywhere: `- [ ] text ⏫ 📅 2026-12-01` (⏫ high, 🔼 medium, 🔽 low).
 
-`00 Home/Now.md` holds the running timer, the paused task and the pinned task, so they follow you between devices. Do not edit it by hand.
+`00_Home/Now.md` holds the running timer, the paused task and the pinned task, so they follow you between devices. Do not edit it by hand.
 
 ## Files
 
@@ -139,6 +164,8 @@ $NM/.bin/esbuild $P/src/main.ts --bundle --format=cjs --target=es2020 --platform
 Then raise `version` in `manifest.json`, and turn the add-on off and on in Obsidian (Settings → Community plugins). The menu footer shows the loaded version.
 
 ## Changes
+
+- **4.11.0**: no spaces in names. New task, project and meeting notes are named with `_` (`Call_the_supplier.md`, `Team_Offsite/Team_Offsite_Info.md`, `2026-11-25_Weekly_Meeting.md`); headings keep the words as typed. New default folders: `00_Home`, `01_Inbox`, `02_Journal/Daily` and `/Weekly`, `03_Work` (tasks) with `03_Work/Projects`, `06_People/Meetings`, `90_Templates`, `99_Archive`. Project parts are `_Info`, `_Learning`, `_Explain` (templates `Project_Info` …); notes made by older versions are still found. This vault was restructured to match (Growth and Insights merged into `07_Growth`).
 
 - **4.10.0**: clear names: ⏱ **Task Timer** (Ctrl+Shift+K), ✏️ **Quick Log** (Ctrl+Shift+J, was "Note the time"), **Work OS Menu** (new default key Ctrl+Shift+M; the hotkey check covers all three). Quick Log has an optional **At** time picker and optional **Tags**, and writes under `## Time Log` by default as a `📝` line (never counted as time), so the day is one timeline; a setting puts it back under the notes heading. Practical Task Note template.
 - **4.9.0**: the Ctrl+Shift+J box has Task (any note, type to search) and Write to (Both / Task note / Today's note), both remembered until changed. No task = today's note only. Before a note was ever picked, the note being timed is suggested.

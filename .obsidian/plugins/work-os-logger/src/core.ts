@@ -202,6 +202,19 @@ export function safeName(s: string): string {
   return s.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * A file or folder name with no spaces: words joined by "_", hyphens kept for dates and hyphenated words.
+ * "Call the supplier" -> "Call_the_supplier"; "Sample - Team Offsite" -> "Sample_Team_Offsite"; "Q&A" -> "Q_and_A".
+ */
+export function fileSlug(s: string): string {
+  return safeName(s)
+    .replace(/\s+-\s+/g, "_")
+    .replace(/\s*&\s*/g, "_and_")
+    .replace(/\s+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
 export interface WeekSummary {
   total: number;
   sessions: number;

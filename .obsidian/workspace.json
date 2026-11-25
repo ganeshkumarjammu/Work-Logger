@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01 Journal/2026-11-25.md",
+                "file": "01_Inbox/Untitled.md",
                 "mode": "source",
                 "source": false,
                 "backlinks": true,
@@ -28,7 +28,7 @@
                 }
               },
               "icon": "lucide-file",
-              "title": "2026-11-25"
+              "title": "Untitled"
             }
           }
         ]
@@ -183,7 +183,7 @@
             "state": {
               "type": "file-properties",
               "state": {
-                "file": "01 Journal/2026-11-25.md"
+                "file": "01_Inbox/Untitled.md"
               },
               "icon": "lucide-info",
               "title": "File properties"
@@ -198,37 +198,36 @@
   },
   "left-ribbon": {
     "hiddenItems": {
-      "work-os-logger:Note the time, e.g. 3:00 ate lunch (Ctrl+Shift+J)": false,
+      "work-os-logger:Task Timer: start, stop or log time on a task (Ctrl+Shift+K)": false,
+      "work-os-logger:Quick Log: log an action with its time (Ctrl+Shift+J)": false,
+      "work-os-logger:Work OS Menu: everything else (Ctrl+Shift+M)": false,
       "switcher:Open quick switcher": false,
       "graph:Open graph view": false,
       "canvas:Create new canvas": false,
       "templates:Insert template": false,
       "command-palette:Open command palette": false,
       "bases:Create new base": false,
-      "periodic-notes:Open today's daily note": false,
-      "work-os-logger:Start, stop or log (Ctrl+Shift+M)": false,
-      "work-os-logger:Work OS menu (everything else)": false
+      "periodic-notes:Open today's daily note": false
     }
   },
   "active": "b34fdac91d80a5af",
   "lastOpenFiles": [
-    "00 Home/sedqDyE2u",
-    "90 Templates/sedPYA0kV",
-    "00 Home/sedl6iXXt",
-    "00 Home/sedezAsce",
-    "00 Home/sedo9RzYI",
-    "00 Home/sedya7dqj",
-    "00 Home/sedqCS5Ge",
-    "90 Templates/Task Note.md.tmp.16452.db0811065011",
-    "90 Templates/Task Note.md.tmp.16452.ab6c05a7d449",
-    "00 Home/Sample - Tour.md.tmp.16452.b19902818651",
-    "00 Home/Task Procedure.md.tmp.16452.510faffb281f",
-    "00 Inbox/Untitled.md",
-    "01 Journal/2026-11-25.md",
-    "02 Tasks/Tasks.md",
-    "90 Templates/Business Idea.md",
-    "90 Templates/Task Note.md",
-    "01 Journal/2026-01-06.md",
-    "02 Tasks/All Tasks.md"
+    "02_Journal/Daily/2026-11-25.md",
+    "00_Home/sedqDyE2u",
+    "90_Templates/sedPYA0kV",
+    "00_Home/sedl6iXXt",
+    "00_Home/sedezAsce",
+    "00_Home/sedo9RzYI",
+    "00_Home/sedya7dqj",
+    "00_Home/sedqCS5Ge",
+    "90_Templates/Task_Note.md.tmp.16452.db0811065011",
+    "90_Templates/Task_Note.md.tmp.16452.ab6c05a7d449",
+    "00_Home/Sample_Tour.md.tmp.16452.b19902818651",
+    "01_Inbox/Untitled.md",
+    "03_Work/Tasks.md",
+    "90_Templates/Business_Idea.md",
+    "90_Templates/Task_Note.md",
+    "02_Journal/Daily/2026-01-06.md",
+    "03_Work/All_Tasks.md"
   ]
 }

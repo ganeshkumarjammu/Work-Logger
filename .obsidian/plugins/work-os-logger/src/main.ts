@@ -4,7 +4,7 @@ import {
 } from "obsidian";
 import {
   Back, Days, INTERRUPTIONS, KINDS, Timer, kindOf, buildNow, buildStatus, buildWeekBlock, emptyDay, fmtDur, hhmm, inboxItems,
-  insertUnderHeading, isoWeekLabel, level, parseDaily, parseNow, parsePaused, removeExactLine, replaceAutoBlock, safeName,
+  insertUnderHeading, isoWeekLabel, level, parseDaily, parseNow, parsePaused, removeExactLine, replaceAutoBlock, safeName, fileSlug,
   scoreData, streak, stripStamp, sumTimeLog, parseCheckboxes, setCheckbox, plainText, dueOf, totalAll, weekStart, ymd,
   Pin, parsePin, PRIORITIES, PriorityId, parsePriority, priorityOfText, priorityRank, stripTaskMarks, DateFilter, matchesDate,
   parseDateInput, nextWeekday, addDays, OUTCOMES, countOutcomes, asHeading, DEFAULT_LOG_HEADING, leadingTime,
@@ -29,15 +29,15 @@ interface Folders {
 }
 
 const DEFAULT_FOLDERS: Folders = {
-  daily: "01 Journal",
-  weekly: "01 Journal",
-  tasks: "02 Tasks",
-  projects: "03 Projects",
-  templates: "90 Templates",
-  inbox: "00 Inbox",
-  meetings: "06 People/Meetings",
-  archive: "99 Archive",
-  system: "00 Home",
+  daily: "02_Journal/Daily",
+  weekly: "02_Journal/Weekly",
+  tasks: "03_Work",
+  projects: "03_Work/Projects",
+  templates: "90_Templates",
+  inbox: "01_Inbox",
+  meetings: "06_People/Meetings",
+  archive: "99_Archive",
+  system: "00_Home",
 };
 
 /** Every path the add-on uses. Rebuilt from the settings by applyFolders(); never written to anywhere else. */
@@ -78,17 +78,17 @@ function applyFolders(f: Folders): void {
   Object.assign(F, {
     home: inFolder(f.system, "Home.md"),
     now: inFolder(f.system, "Now.md"),
-    history: inFolder(f.system, "File History.md"),
+    history: inFolder(f.system, "File_History.md"),
     inboxFolder: f.inbox,
     inbox: inFolder(f.inbox, "Inbox.md"),
     archive: f.archive,
     daily: f.daily,
     weekly: f.weekly,
     tasksFile: inFolder(f.tasks, "Tasks.md"),
-    looseTasks: inFolder(f.tasks, "Task Notes"),
-    allTasks: inFolder(f.tasks, "All Tasks.md"),
+    looseTasks: inFolder(f.tasks, "Tasks"),
+    allTasks: inFolder(f.tasks, "All_Tasks.md"),
     projects: f.projects,
-    projectsIndex: inFolder(f.projects, "Projects Index.md"),
+    projectsIndex: inFolder(f.projects, "Projects_Index.md"),
     meetings: f.meetings,
     templates: f.templates,
   });
@@ -233,10 +233,19 @@ const FALLBACK: Record<string, string> = {
   "Task Note": `---\ntype: task\nstatus: todo\nproject: "{{project}}"\ncreated: {{date}}\nactual_mins: 0\n---\n# {{title}}\n\n**Asked:** {{asked}}\n\n${TIME_LOG}\n`,
   Meeting: `---\ntype: meeting\ndate: {{date}}\nseries: "{{series}}"\n---\n# {{title}}\n\nPrevious: {{previous}}\n\n## Open actions from last time\n{{carryover}}\n\n## Notes\n- \n\n## Actions\n- [ ] \n\n${TIME_LOG}\n`,
   Project: `---\ntype: project\nstatus: active\nstart: {{date}}\n---\n# {{title}}\n\n## Tasks\n\n${TIME_LOG}\n`,
-  "Project Info & Messages": `# {{project}} - Info & Messages\n\n## Log\n`,
-  "Project Learning Notes": `# {{project}} - Learning Notes\n`,
-  "Project Explain It": `# {{project}} - Explain It\n`,
+  "Project Info": `# {{title}}: Info & Messages\n\n## Log\n`,
+  "Project Learning": `# {{title}}: Learning Notes\n`,
+  "Project Explain": `# {{title}}: Explain It\n`,
   "Weekly Review": `# Week of {{date}}\n\n%% week:start %%\n%% week:end %%\n`,
+};
+
+/** The notes every project gets: <Project>_<suffix>.md, made from the "Project <suffix>" template. */
+const PROJECT_PARTS = ["Info", "Learning", "Explain"] as const;
+/** Template names used before file names had no spaces; still found in older vaults. */
+const LEGACY_TEMPLATE: Record<string, string> = {
+  "Project Info": "Project Info & Messages",
+  "Project Learning": "Project Learning Notes",
+  "Project Explain": "Project Explain It",
 };
 
 /** Under 15 seconds counts as nothing; anything longer counts as at least 1 minute. */
@@ -589,7 +598,7 @@ export default class WorkOSLogger extends Plugin {
       this.addCommand({ id: item.id, name: item.id === "jot" ? `${QUICK_LOG} (log an action)` : item.label, hotkeys, callback: () => item.run() });
     }
 
-    this.addCommand({ id: "flatten-daily", name: "Move journal notes into 01 Journal", callback: () => void this.flattenDailies() });
+    this.addCommand({ id: "flatten-daily", name: "Move daily notes into the daily notes folder", callback: () => void this.flattenDailies() });
 
     this.registerMarkdownCodeBlockProcessor("work-os", (_src, el) => {
       this.boards.add(el);
@@ -997,8 +1006,10 @@ export default class WorkOSLogger extends Plugin {
   /** A template from the templates folder; the daily one may be set on its own. Falls back to a built-in one. */
   private async tpl(name: string): Promise<string> {
     const own = name === "Daily" ? this.store.settings.dailyTemplate.trim() : "";
-    const path = own ? (own.endsWith(".md") ? own : `${own}.md`) : inFolder(F.templates, `${name}.md`);
-    const f = this.file(normalizePath(path));
+    // "Task Note" is looked up as Task_Note.md first, then with the old spaced name
+    const names = [fileSlug(name), name, LEGACY_TEMPLATE[name]].filter((n): n is string => !!n);
+    const paths = own ? [own.endsWith(".md") ? own : `${own}.md`] : names.map((n) => inFolder(F.templates, `${n}.md`));
+    const f = paths.map((p) => this.file(normalizePath(p))).find((x): x is TFile => x !== null);
     return f ? this.app.vault.read(f) : FALLBACK[name] ?? "";
   }
 
@@ -1415,7 +1426,7 @@ export default class WorkOSLogger extends Plugin {
     } else {
       const folder = action === 1 ? `${pre(F.projects)}${project}` : F.archive;
       await this.ensureFolder(folder);
-      const target = this.file(`${folder}/${note.name}`) ? `${folder}/${note.basename} (from Inbox).md` : `${folder}/${note.name}`;
+      const target = this.file(`${folder}/${note.name}`) ? `${folder}/${note.basename}_from_Inbox.md` : `${folder}/${note.name}`;
       await this.app.fileManager.renameFile(note, target);
     }
     await this.refreshInbox();
@@ -2275,13 +2286,14 @@ export default class WorkOSLogger extends Plugin {
     if (v.makeNote) {
       const parent = list.parent && !list.parent.isRoot() ? list.parent.path : "";
       const folder = list.path === F.tasksFile ? F.looseTasks : list.path === projectHome ? `${pre(F.projects)}${project}/Tasks` : parent;
-      let title = name;
+      // the file name has no spaces (Call_the_supplier.md); the heading inside keeps the words as typed
+      let fileName = fileSlug(name);
       // two notes with the same name would make [[links]] ambiguous: add where it belongs to the name
-      if (!this.file(inFolder(folder, `${title}.md`)) && this.app.vault.getMarkdownFiles().some((f) => f.basename === title)) {
-        title = `${name} (${project ?? list.basename})`;
+      if (!this.file(inFolder(folder, `${fileName}.md`)) && this.app.vault.getMarkdownFiles().some((f) => f.basename === fileName)) {
+        fileName = `${fileName}_${fileSlug(project ?? list.basename)}`;
       }
-      taskFile = await this.createNote(inFolder(folder, `${title}.md`), fill(await this.tpl("Task Note"), { title, date: this.today(), project: project ?? NONE, asked: "" }));
-      box = `- [ ] [[${title}]]`;
+      taskFile = await this.createNote(inFolder(folder, `${fileName}.md`), fill(await this.tpl("Task Note"), { title: name, date: this.today(), project: project ?? NONE, asked: "" }));
+      box = `- [ ] [[${fileName}]]`;
     }
     await this.edit(list, (c) => (c.includes(box) ? c : insertUnderHeading(c, this.listHeading(c), box)));
     this.scheduleListRefresh();
@@ -2300,14 +2312,15 @@ export default class WorkOSLogger extends Plugin {
     const { start = true, open = true, asked = "" } = opts;
     const date = this.today();
     const folder = project ? `${pre(F.projects)}${project}/Tasks` : F.looseTasks;
-    let name = rawName;
+    // the file name has no spaces (Call_the_supplier.md); the heading inside keeps the words as typed
+    let name = fileSlug(rawName);
     // Two notes with the same name would make [[links]] ambiguous: add the project to the name.
     if (!this.file(`${folder}/${name}.md`) && this.app.vault.getMarkdownFiles().some((f) => f.basename === name)) {
-      name = `${name} (${project ?? "general"})`;
+      name = `${name}_${fileSlug(project ?? "general")}`;
     }
     const path = `${folder}/${name}.md`;
     const isNew = !this.file(path);
-    const file = await this.createNote(path, fill(await this.tpl("Task Note"), { title: name, date, project: project ?? NONE, asked }));
+    const file = await this.createNote(path, fill(await this.tpl("Task Note"), { title: rawName, date, project: project ?? NONE, asked }));
     if (isNew) {
       const box = `- [ ] [[${name}]]`;
       const home = project ? this.file(`${pre(F.projects)}${project}/${project}.md`) : null;
@@ -2398,13 +2411,14 @@ export default class WorkOSLogger extends Plugin {
     if (!series) return;
     const date = this.today();
     const title = `${date} ${series}`;
-    const path = `${pre(F.meetings)}${title}.md`;
+    const fileName = `${date}_${fileSlug(series)}`;
+    const path = `${pre(F.meetings)}${fileName}.md`;
     let previous = "none (first one)";
     let carryover = "- none";
     const folder = this.app.vault.getAbstractFileByPath(F.meetings);
     if (folder instanceof TFolder && !this.file(path)) {
       const prev = folder.children
-        .filter((c): c is TFile => c instanceof TFile && c.basename.endsWith(` ${series}`) && c.basename < title)
+        .filter((c): c is TFile => c instanceof TFile && (c.basename.endsWith(`_${fileSlug(series)}`) || c.basename.endsWith(` ${series}`)) && c.basename.slice(0, 10) < date)
         .sort((a, b) => (a.basename < b.basename ? 1 : -1))[0];
       if (prev) {
         previous = `[[${prev.basename}]]`;
@@ -2420,17 +2434,20 @@ export default class WorkOSLogger extends Plugin {
   // ---------- projects ----------
 
   newProject(): void {
-    new PromptModal(this.app, "New project name", (raw) => void this.createProject(safeName(raw))).open();
+    new PromptModal(this.app, "New project name", (raw) => void this.createProject(raw)).open();
   }
 
-  async createProject(name: string): Promise<void> {
+  async createProject(raw: string): Promise<void> {
+    // folder and file names have no spaces (Team_Offsite/Team_Offsite.md); the headings keep the words as typed
+    const title = safeName(raw);
+    const name = fileSlug(raw);
     if (!name) return;
     const base = `${pre(F.projects)}${name}`;
-    const vars = { title: name, project: name, date: this.today() };
+    const vars = { title, project: name, date: this.today() };
     await this.ensureFolder(`${base}/Tasks`);
     const home = await this.createNote(`${base}/${name}.md`, fill(await this.tpl("Project"), vars));
-    for (const part of ["Info & Messages", "Learning Notes", "Explain It"]) {
-      await this.createNote(`${base}/${name} - ${part}.md`, fill(await this.tpl(`Project ${part}`), vars));
+    for (const part of PROJECT_PARTS) {
+      await this.createNote(`${base}/${name}_${part}.md`, fill(await this.tpl(`Project ${part}`), vars));
     }
     const index = this.file(F.projectsIndex);
     if (index) {
@@ -2481,8 +2498,9 @@ export default class WorkOSLogger extends Plugin {
   }
 
   async appendInfo(project: string, text: string, quiet = false, source = "", task: TFile | null = null): Promise<void> {
-    const path = `${pre(F.projects)}${project}/${project} - Info & Messages.md`;
-    const file = await this.createNote(path, fill(await this.tpl("Project Info & Messages"), { project, title: project, date: this.today() }));
+    const old = this.file(`${pre(F.projects)}${project}/${project} - Info & Messages.md`); // made by an older version
+    const path = `${pre(F.projects)}${project}/${project}_Info.md`;
+    const file = old ?? (await this.createNote(path, fill(await this.tpl("Project Info"), { project, title: project.replace(/_/g, " "), date: this.today() })));
     const quoted = text.split("\n").map((l) => `> ${l}`).join("\n");
     const when = this.stamp();
     const entry = `### ${when}${source ? ` · ${source}` : ""}${task ? ` · [[${task.basename}]]` : ""}\n${quoted}\n`;
@@ -2693,7 +2711,7 @@ class LoggerSettings extends PluginSettingTab {
 
     // ----- folders -----
     new Setting(containerEl).setName("Folders").setHeading();
-    this.folder(containerEl, "Tasks folder", "Tasks.md, All Tasks.md, and task notes with no project (in Task Notes).", "tasks", changed);
+    this.folder(containerEl, "Tasks folder", "Tasks.md, All_Tasks.md, and task notes with no project (in its Tasks folder). Put the projects folder inside it to keep all work in one place.", "tasks", changed);
     this.folder(containerEl, "Projects folder", "One folder per project.", "projects", changed);
     this.folder(containerEl, "Templates folder", "Daily, Task Note, Meeting, Project… Built-in ones are used when a template is missing.", "templates", changed);
     this.folder(containerEl, "Work OS notes folder", "Home (scoreboard), Now (the running timer) and File History.", "system", changed);

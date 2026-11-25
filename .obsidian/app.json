@@ -1,6 +1,6 @@
 {
   "newFileLocation": "folder",
-  "newFileFolderPath": "00 Inbox",
-  "attachmentFolderPath": "99 Archive/Attachments",
+  "newFileFolderPath": "01_Inbox",
+  "attachmentFolderPath": "99_Archive/Attachments",
   "alwaysUpdateLinks": true
 }

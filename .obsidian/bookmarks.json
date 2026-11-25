@@ -1,8 +1,24 @@
 {
   "items": [
-    { "type": "file", "ctime": 1763337600000, "path": "00 Home/Home.md" },
-    { "type": "file", "ctime": 1763337600001, "path": "00 Inbox/Inbox.md" },
-    { "type": "file", "ctime": 1763337600002, "path": "02 Tasks/Task Board.base" },
-    { "type": "file", "ctime": 1763337600003, "path": "00 Home/Situations.md" }
+    {
+      "type": "file",
+      "ctime": 1763337600000,
+      "path": "00_Home/Home.md"
+    },
+    {
+      "type": "file",
+      "ctime": 1763337600001,
+      "path": "01_Inbox/Inbox.md"
+    },
+    {
+      "type": "file",
+      "ctime": 1763337600002,
+      "path": "03_Work/Task_Board.base"
+    },
+    {
+      "type": "file",
+      "ctime": 1763337600003,
+      "path": "00_Home/Situations.md"
+    }
   ]
 }

@@ -9,37 +9,37 @@
       "day": {
         "enabled": true,
         "format": "YYYY-MM-DD",
-        "folder": "01 Journal",
+        "folder": "02_Journal/Daily",
         "openAtStartup": false,
-        "templatePath": "90 Templates/Daily"
+        "templatePath": "90_Templates/Daily"
       },
       "week": {
         "enabled": true,
         "format": "GGGG-[W]WW",
-        "folder": "01 Journal",
+        "folder": "02_Journal/Weekly",
         "openAtStartup": false,
-        "templatePath": "90 Templates/Weekly Review"
+        "templatePath": "90_Templates/Weekly_Review"
       },
       "month": {
         "enabled": true,
         "format": "YYYY-MM",
-        "folder": "01 Journal",
+        "folder": "02_Journal/Monthly",
         "openAtStartup": false,
-        "templatePath": "90 Templates/Monthly Review"
+        "templatePath": "90_Templates/Monthly_Review"
       },
       "quarter": {
         "enabled": true,
         "format": "YYYY-[Q]Q",
-        "folder": "01 Journal",
+        "folder": "02_Journal/Quarterly",
         "openAtStartup": false,
-        "templatePath": "90 Templates/Quarterly Review"
+        "templatePath": "90_Templates/Quarterly_Review"
       },
       "year": {
         "enabled": true,
         "format": "YYYY",
-        "folder": "01 Journal",
+        "folder": "02_Journal/Yearly",
         "openAtStartup": false,
-        "templatePath": "90 Templates/Yearly Review"
+        "templatePath": "90_Templates/Yearly_Review"
       },
       "id": "Default",
       "ctime": "2026-11-19T08:07:49+05:30"
@@ -49,31 +49,31 @@
   "daily": {
     "enabled": true,
     "format": "YYYY-MM-DD",
-    "folder": "01 Journal",
-    "template": "90 Templates/Daily"
+    "folder": "02_Journal/Daily",
+    "template": "90_Templates/Daily"
   },
   "weekly": {
     "enabled": true,
     "format": "GGGG-[W]WW",
-    "folder": "01 Journal",
-    "template": "90 Templates/Weekly Review"
+    "folder": "02_Journal/Weekly",
+    "template": "90_Templates/Weekly_Review"
   },
   "monthly": {
     "enabled": true,
     "format": "YYYY-MM",
-    "folder": "01 Journal",
-    "template": "90 Templates/Monthly Review"
+    "folder": "02_Journal/Monthly",
+    "template": "90_Templates/Monthly_Review"
   },
   "quarterly": {
     "enabled": true,
     "format": "YYYY-[Q]Q",
-    "folder": "01 Journal",
-    "template": "90 Templates/Quarterly Review"
+    "folder": "02_Journal/Quarterly",
+    "template": "90_Templates/Quarterly_Review"
   },
   "yearly": {
     "enabled": true,
     "format": "YYYY",
-    "folder": "01 Journal",
-    "template": "90 Templates/Yearly Review"
+    "folder": "02_Journal/Yearly",
+    "template": "90_Templates/Yearly_Review"
   }
 }

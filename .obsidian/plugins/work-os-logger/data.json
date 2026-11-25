@@ -10,15 +10,15 @@
     "logTo": "both",
     "focusMins": 0,
     "folders": {
-      "daily": "01 Journal",
-      "weekly": "01 Journal",
-      "tasks": "02 Tasks",
-      "projects": "03 Projects",
-      "templates": "90 Templates",
-      "inbox": "00 Inbox",
-      "meetings": "06 People/Meetings",
-      "archive": "99 Archive",
-      "system": "00 Home"
+      "daily": "02_Journal/Daily",
+      "weekly": "02_Journal/Weekly",
+      "tasks": "03_Work",
+      "projects": "03_Work/Projects",
+      "templates": "90_Templates",
+      "inbox": "01_Inbox",
+      "meetings": "06_People/Meetings",
+      "archive": "99_Archive",
+      "system": "00_Home"
     },
     "dailyFormat": "YYYY-MM-DD",
     "dailyTemplate": "",
@@ -27,17 +27,18 @@
     "newestFirst": false,
     "addTo": "",
     "makeTaskNote": true,
-    "jotTask": "00 Inbox/Untitled.md",
+    "jotTask": "01_Inbox/Untitled.md",
     "jotWriteTo": "both",
+    "quickUnder": "log",
     "askKind": false
   },
   "lastLog": {
     "date": "2026-11-25",
     "mins": 11,
     "title": "Untitled",
-    "taskPath": "00 Inbox/Untitled.md",
+    "taskPath": "01_Inbox/Untitled.md",
     "taskLine": "- 2026-11-25 07:40-07:51 [mins:: 11] 🔨 working on vaultos 🟡",
-    "dailyPath": "01 Journal/2026-11-25.md",
+    "dailyPath": "02_Journal/Daily/2026-11-25.md",
     "dailyLine": "- 07:40-07:51 [mins:: 11] 🔨 [[Untitled]] — working on vaultos 🟡"
   }
 }
