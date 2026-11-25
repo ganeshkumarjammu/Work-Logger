@@ -31,11 +31,11 @@ interface Folders {
 const DEFAULT_FOLDERS: Folders = {
   daily: "02_Journal/Daily",
   weekly: "02_Journal/Weekly",
-  tasks: "03_Work",
-  projects: "03_Work/Projects",
+  tasks: "04_Tasks",
+  projects: "03_Projects",
   templates: "90_Templates",
   inbox: "01_Inbox",
-  meetings: "06_People/Meetings",
+  meetings: "07_People/Meetings",
   archive: "99_Archive",
   system: "00_Home",
 };
@@ -85,7 +85,7 @@ function applyFolders(f: Folders): void {
     daily: f.daily,
     weekly: f.weekly,
     tasksFile: inFolder(f.tasks, "Tasks.md"),
-    looseTasks: inFolder(f.tasks, "Tasks"),
+    looseTasks: f.tasks,
     allTasks: inFolder(f.tasks, "All_Tasks.md"),
     projects: f.projects,
     projectsIndex: inFolder(f.projects, "Projects_Index.md"),

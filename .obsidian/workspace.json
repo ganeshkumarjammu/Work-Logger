@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01_Inbox/Untitled.md",
+                "file": "90_Templates/Task_Note.md",
                 "mode": "source",
                 "source": false,
                 "backlinks": true,
@@ -28,7 +28,7 @@
                 }
               },
               "icon": "lucide-file",
-              "title": "Untitled"
+              "title": "Task_Note"
             }
           }
         ]
@@ -183,7 +183,7 @@
             "state": {
               "type": "file-properties",
               "state": {
-                "file": "01_Inbox/Untitled.md"
+                "file": "90_Templates/Task_Note.md"
               },
               "icon": "lucide-info",
               "title": "File properties"
@@ -212,6 +212,10 @@
   },
   "active": "b34fdac91d80a5af",
   "lastOpenFiles": [
+    "04_Tasks/Sample_Renew_parking_pass.md",
+    "04_Tasks/All_Tasks.md",
+    "04_Tasks/Tasks.md",
+    "01_Inbox/Untitled.md",
     "02_Journal/Daily/2026-11-25.md",
     "00_Home/sedqDyE2u",
     "90_Templates/sedPYA0kV",
@@ -223,7 +227,6 @@
     "90_Templates/Task_Note.md.tmp.16452.db0811065011",
     "90_Templates/Task_Note.md.tmp.16452.ab6c05a7d449",
     "00_Home/Sample_Tour.md.tmp.16452.b19902818651",
-    "01_Inbox/Untitled.md",
     "03_Work/Tasks.md",
     "90_Templates/Business_Idea.md",
     "90_Templates/Task_Note.md",

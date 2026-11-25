@@ -1059,11 +1059,11 @@ function renderJot(root, s, onSubmit, attachPicker) {
 var DEFAULT_FOLDERS = {
   daily: "02_Journal/Daily",
   weekly: "02_Journal/Weekly",
-  tasks: "03_Work",
-  projects: "03_Work/Projects",
+  tasks: "04_Tasks",
+  projects: "03_Projects",
   templates: "90_Templates",
   inbox: "01_Inbox",
-  meetings: "06_People/Meetings",
+  meetings: "07_People/Meetings",
   archive: "99_Archive",
   system: "00_Home"
 };
