@@ -11,10 +11,24 @@
             "id": "b34fdac91d80a5af",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "01 Journal/2026-11-25.md",
+                "mode": "source",
+                "source": false,
+                "backlinks": true,
+                "backlinkOpts": {
+                  "collapseAll": false,
+                  "extraContext": false,
+                  "sortOrder": "alphabetical",
+                  "showSearch": false,
+                  "searchQuery": "",
+                  "backlinkCollapsed": false,
+                  "unlinkedCollapsed": true
+                }
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "2026-11-25"
             }
           }
         ]
@@ -162,33 +176,59 @@
               "icon": "lucide-list",
               "title": "Outline"
             }
+          },
+          {
+            "id": "77536083dd0e697b",
+            "type": "leaf",
+            "state": {
+              "type": "file-properties",
+              "state": {
+                "file": "01 Journal/2026-11-25.md"
+              },
+              "icon": "lucide-info",
+              "title": "File properties"
+            }
           }
-        ]
+        ],
+        "currentTab": 5
       }
     ],
     "direction": "horizontal",
-    "width": 300,
-    "collapsed": true
+    "width": 300
   },
   "left-ribbon": {
     "hiddenItems": {
+      "work-os-logger:Note the time, e.g. 3:00 ate lunch (Ctrl+Shift+J)": false,
       "switcher:Open quick switcher": false,
       "graph:Open graph view": false,
       "canvas:Create new canvas": false,
       "templates:Insert template": false,
       "command-palette:Open command palette": false,
-      "bases:Create new base": false
+      "bases:Create new base": false,
+      "periodic-notes:Open today's daily note": false,
+      "work-os-logger:Start, stop or log (Ctrl+Shift+M)": false,
+      "work-os-logger:Work OS menu (everything else)": false
     }
   },
-  "active": "b29da192d8602a39",
+  "active": "b34fdac91d80a5af",
   "lastOpenFiles": [
-    "themes/Soft Paper/theme.css",
-    "themes/Soft Paper/theme-2.0.css",
-    "themes/Soft Paper/theme-1.0.css",
-    "themes/Soft Paper/theme - 4.0.css",
-    "themes/Soft Paper/theme -3.0.css",
-    "themes/Soft Paper/manifest.json",
-    "themes/Soft Paper",
-    "themes"
+    "00 Home/sedqDyE2u",
+    "90 Templates/sedPYA0kV",
+    "00 Home/sedl6iXXt",
+    "00 Home/sedezAsce",
+    "00 Home/sedo9RzYI",
+    "00 Home/sedya7dqj",
+    "00 Home/sedqCS5Ge",
+    "90 Templates/Task Note.md.tmp.16452.db0811065011",
+    "90 Templates/Task Note.md.tmp.16452.ab6c05a7d449",
+    "00 Home/Sample - Tour.md.tmp.16452.b19902818651",
+    "00 Home/Task Procedure.md.tmp.16452.510faffb281f",
+    "00 Inbox/Untitled.md",
+    "01 Journal/2026-11-25.md",
+    "02 Tasks/Tasks.md",
+    "90 Templates/Business Idea.md",
+    "90 Templates/Task Note.md",
+    "01 Journal/2026-01-06.md",
+    "02 Tasks/All Tasks.md"
   ]
 }

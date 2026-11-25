@@ -6,14 +6,14 @@ The vault contains a small add-on called **Work OS Logger**. It is already insid
 1. Open this folder in Obsidian ("Open folder as vault"). Use a current version of Obsidian: the table views need 1.9 or newer (Settings → General shows the version).
 2. If Obsidian asks whether you trust the author of this vault, choose **Trust author and enable plugins**.
 3. If it did not ask: Settings (gear icon) → **Community plugins** → **Turn on community plugins** → switch on **Work OS Logger**.
-4. You should now see a grid icon in the left bar and "⏱ Today 0m" at the bottom right, and [[Home]] shows the scoreboard.
+4. You should now see a ⏱ button and a grid button in the left bar and "⏱ Today 0m" at the bottom right, and [[Home]] shows the scoreboard.
 
 To use it on your phone as well, follow [[Sync Setup]].
 
 ## 2. Learn it
-Read [[How To Use]]: 10 minutes, with a full example, then practise once.
+Read [[How To Use]]: 2 minutes. Then press Ctrl+Shift+K, type one line, Enter.
 
-Ctrl+Shift+M is the only hotkey the add-on sets. A few seconds after Obsidian starts, the add-on checks whether any other command uses the same key and warns you if one does (Menu → K runs the check again). To change the key: Settings → Hotkeys → search "Work OS".
+The add-on sets three hotkeys: **Ctrl+Shift+K** ⏱ Task Timer (type what you will do, Enter), **Ctrl+Shift+J** ✏️ Quick Log (log an action with its time), and **Ctrl+Shift+M** the Work OS Menu. A few seconds after Obsidian starts, the add-on checks whether any other command uses the same keys and warns you if one does (Menu → K runs the check again). To change a key: Settings → Hotkeys → search "Work OS".
 
 ## 3. What a project contains
 **Menu → N** creates a folder with:
@@ -32,7 +32,7 @@ See [[Situations]] for what to press in any real situation, [[Task Procedure]] f
 - **Views:** the Task Board, Projects, Days, Meetings, People and Knowledge tables are Obsidian's built-in "Bases". They read the properties at the top of each note and update by themselves. Click a column header to sort.
 - **Forgot to stop the timer?** If a session runs past 3 hours, you are asked how much to log.
 - **Logged by mistake?** Menu → Z.
-- **Settings** → Work OS Logger: daily goal (default 4 hours of logged work), meeting names, weekend rule.
+- **Settings** → Work OS Logger: daily goal (default 4 hours of logged work), where time is written (both notes, task only, daily only), meeting names, weekend rule.
 - **Editing a Time Log line by hand is fine.** The numbers are always recalculated from the lines in your daily notes.
 - Make tasks, meetings and projects from the menu. The plain "Insert template" command does not fill in project names.
 - This vault holds company information. See the caution in [[Sync Setup]].

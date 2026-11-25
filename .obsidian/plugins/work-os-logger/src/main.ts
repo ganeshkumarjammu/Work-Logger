@@ -1,29 +1,104 @@
 import {
-  App, FuzzySuggestModal, Modal, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, TFolder,
+  AbstractInputSuggest, App, FuzzySuggestModal, Modal, Modifier, Notice, Platform, Plugin, PluginSettingTab, Setting, TFile, TFolder,
+  moment, normalizePath,
 } from "obsidian";
 import {
   Back, Days, INTERRUPTIONS, KINDS, Timer, kindOf, buildNow, buildStatus, buildWeekBlock, emptyDay, fmtDur, hhmm, inboxItems,
-  insertUnderHeading, isoWeekLabel, level, parseDaily, parseNow, removeExactLine, replaceAutoBlock, safeName,
+  insertUnderHeading, isoWeekLabel, level, parseDaily, parseNow, parsePaused, removeExactLine, replaceAutoBlock, safeName,
   scoreData, streak, stripStamp, sumTimeLog, parseCheckboxes, setCheckbox, plainText, dueOf, totalAll, weekStart, ymd,
+  Pin, parsePin, PRIORITIES, PriorityId, parsePriority, priorityOfText, priorityRank, stripTaskMarks, DateFilter, matchesDate,
+  parseDateInput, nextWeekday, addDays, OUTCOMES, countOutcomes, asHeading, DEFAULT_LOG_HEADING, leadingTime,
 } from "./core";
-import { MenuItem, TaskGroup, TaskRow, renderActivity, renderMenu, renderScore, renderTaskList } from "./ui";
+import {
+  AddTaskState, AddTaskValues, JotState, JotValues, MenuItem, SessionState, SessionValues, TaskGroup, TaskRow,
+  renderActivity, renderAddTask, renderJot, renderMenu, renderScore, renderSession, renderTaskList,
+} from "./ui";
 
-const F = {
-  home: "00 Home/Home.md",
-  inboxFolder: "00 Inbox",
-  inbox: "00 Inbox/Inbox.md",
-  archive: "99 Archive",
-  now: "00 Home/Now.md",
+/** Folders are settings, so the add-on works in any vault. Defaults match the Work OS vault. */
+interface Folders {
+  daily: string;
+  weekly: string;
+  tasks: string;
+  projects: string;
+  templates: string;
+  inbox: string;
+  meetings: string;
+  archive: string;
+  /** Where Home, Now (the running timer) and File History live. */
+  system: string;
+}
+
+const DEFAULT_FOLDERS: Folders = {
   daily: "01 Journal",
-  tasksFile: "02 Tasks/Tasks.md",
-  looseTasks: "02 Tasks/Task Notes",
-  projects: "03 Projects",
-  projectsIndex: "03 Projects/Projects Index.md",
-  allTasks: "02 Tasks/All Tasks.md",
-  history: "00 Home/File History.md",
   weekly: "01 Journal",
-  meetings: "06 People/Meetings",
+  tasks: "02 Tasks",
+  projects: "03 Projects",
   templates: "90 Templates",
+  inbox: "00 Inbox",
+  meetings: "06 People/Meetings",
+  archive: "99 Archive",
+  system: "00 Home",
+};
+
+/** Every path the add-on uses. Rebuilt from the settings by applyFolders(); never written to anywhere else. */
+const F = {
+  home: "",
+  inboxFolder: "",
+  inbox: "",
+  archive: "",
+  now: "",
+  daily: "",
+  tasksFile: "",
+  looseTasks: "",
+  projects: "",
+  projectsIndex: "",
+  allTasks: "",
+  history: "",
+  weekly: "",
+  meetings: "",
+  templates: "",
+};
+
+/** "  /02 Tasks/ " -> "02 Tasks"; "" or "/" -> "" (the vault root). */
+function cleanFolder(s: string): string {
+  const p = normalizePath(s.trim());
+  return p === "/" ? "" : p.replace(/^\/+|\/+$/g, "");
+}
+
+/** "folder/", or nothing for the vault root. */
+function pre(folder: string): string {
+  return folder ? `${folder}/` : "";
+}
+
+function inFolder(folder: string, name: string): string {
+  return folder ? `${folder}/${name}` : name;
+}
+
+function applyFolders(f: Folders): void {
+  Object.assign(F, {
+    home: inFolder(f.system, "Home.md"),
+    now: inFolder(f.system, "Now.md"),
+    history: inFolder(f.system, "File History.md"),
+    inboxFolder: f.inbox,
+    inbox: inFolder(f.inbox, "Inbox.md"),
+    archive: f.archive,
+    daily: f.daily,
+    weekly: f.weekly,
+    tasksFile: inFolder(f.tasks, "Tasks.md"),
+    looseTasks: inFolder(f.tasks, "Task Notes"),
+    allTasks: inFolder(f.tasks, "All Tasks.md"),
+    projects: f.projects,
+    projectsIndex: inFolder(f.projects, "Projects Index.md"),
+    meetings: f.meetings,
+    templates: f.templates,
+  });
+}
+
+/** Notes the add-on needs; made by "Set up this vault", or the first time they are opened. */
+const STARTER: Record<"home" | "allTasks" | "tasksFile", string> = {
+  home: "# Home\n\n```work-os\n```\n\n## All tasks\n```work-os-tasks\n```\n",
+  allTasks: "# All Tasks\n\n```work-os-tasks\n```\n",
+  tasksFile: "---\ntype: tasks\n---\n# Tasks\n\n## Now (max 3)\n- [ ] \n\n## Next (this week)\n- [ ] \n\n## Waiting on someone\n- [ ] \n\n## Later / Someday\n- [ ] \n",
 };
 const TIME_LOG = "## Time Log";
 /** Where journal notes lived in earlier versions; still read, and moved on request. */
@@ -36,12 +111,66 @@ const NONE = "No project";
 const TO_INBOX = "Inbox (decide later)";
 const SAMPLE_MARK = "(sample)";
 const GATHER = "## 2 Gather";
+/** Time-stamped one-liners written while working; they never change the timer or the logged minutes. */
+const JOTS = "## Notes as I go";
+
+/** "call, #idea  follow-up" -> "#call #idea #follow-up". Letters, digits, _ - / only, as Obsidian tags allow. */
+function tagList(raw: string): string {
+  const seen = new Set<string>();
+  for (const part of raw.split(/[\s,]+/)) {
+    const t = part.replace(/^#+/, "").replace(/[^\p{L}\p{N}_\-/]/gu, "");
+    if (t && !/^\d+$/.test(t)) seen.add(`#${t}`); // a tag that is only digits is not a tag in Obsidian
+  }
+  return Array.from(seen).join(" ");
+}
+
+/** The names people see. Command ids stay the same, so existing hotkeys keep working. */
+const TASK_TIMER = "Task Timer";
+const QUICK_LOG = "Quick Log";
+const MENU_NAME = "Work OS Menu";
+/** Marks a Quick Log line in the Time Log. It has no [mins::], so it is never counted as time. */
+const QUICK_MARK = "📝";
+
+/** Where Quick Log (Ctrl+Shift+J) lines go: under the time-log heading (one timeline) or the notes heading. */
+type QuickUnder = "log" | "notes";
+
+/** Where time and jots are written. The scoreboard counts only what is in the daily notes. */
+type LogTo = "both" | "task" | "daily";
+const LOG_TO: { id: LogTo; label: string }[] = [
+  { id: "both", label: "Both: task note and daily note" },
+  { id: "task", label: "Task note only (not counted on the scoreboard)" },
+  { id: "daily", label: "Daily note only (task note's total not updated)" },
+];
 
 interface Settings {
   dailyGoalMins: number;
   capMins: number;
   skipWeekends: boolean;
   meetingSeries: string[];
+  logTo: LogTo;
+  /** The focus length picked last time on the Start screen (0 = no limit). */
+  focusMins: number;
+  folders: Folders;
+  /** Daily note name, as a date format: YYYY-MM-DD, DD-MM-YYYY, YYYY/MM/YYYY-MM-DD (subfolders) … */
+  dailyFormat: string;
+  /** Heading the time log is written under, in task and daily notes (e.g. ## Time Log, ### ⏱ Log). */
+  logHeading: string;
+  /** Heading the time-stamped notes (Write what I did) go under. */
+  notesHeading: string;
+  /** New lines at the top of the section (newest first) instead of the bottom. */
+  newestFirst: boolean;
+  /** The note New task adds to ("" = the Tasks list). Remembered until changed. */
+  addTo: string;
+  /** New task also makes a task note with the 7 steps. Remembered. */
+  makeTaskNote: boolean;
+  /** Ctrl+Shift+J: the note picked last time ("" = none, null = never picked yet). */
+  jotTask: string | null;
+  /** Ctrl+Shift+J: where the line goes when a note is picked. Remembered. */
+  jotWriteTo: LogTo;
+  /** Ctrl+Shift+J: which heading the line goes under. Default: the time log, so the day reads as one timeline. */
+  quickUnder: QuickUnder;
+  /** Template for new daily notes ("" = "Daily" in the templates folder). */
+  dailyTemplate: string;
 }
 
 interface LastLog {
@@ -65,6 +194,17 @@ interface TaskOpts {
   open?: boolean;
   asked?: string;
   ask?: boolean;
+  /** The task that is paused for this one; stopping this one offers to go back to it. */
+  back?: Back | null;
+}
+
+/** What interrupted you. Written at the start of the interruption's label, so the Time Log shows it. */
+const INTERRUPT_TYPES = ["📞 A call", "💬 A message", "🤝 A person", "⚡ Something else"] as const;
+
+/** What "go back to" should point at when this timer is set aside. */
+function backOf(r: Timer): Back | null {
+  if (r.activity === "interrupt") return r.back ?? null;
+  return { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "" };
 }
 
 const DEFAULTS: Settings = {
@@ -72,11 +212,24 @@ const DEFAULTS: Settings = {
   capMins: 180,
   skipWeekends: true,
   meetingSeries: ["Weekly Team Meeting", "1-1"],
+  logTo: "both",
+  focusMins: 25,
+  folders: { ...DEFAULT_FOLDERS },
+  dailyFormat: "YYYY-MM-DD",
+  dailyTemplate: "",
+  logHeading: TIME_LOG,
+  notesHeading: JOTS,
+  newestFirst: false,
+  addTo: "",
+  makeTaskNote: true,
+  jotTask: null,
+  jotWriteTo: "both",
+  quickUnder: "log",
 };
 
 const FALLBACK: Record<string, string> = {
   Inbox: `# Inbox\n\n${INBOX_ITEMS}\n`,
-  Daily: `---\ntype: daily\ndate: {{date}}\n---\n# {{date}}\n\n${TIME_LOG}\n\n## Status update\n%% status:start %%\n%% status:end %%\n`,
+  Daily: `---\ntype: daily\ndate: {{date}}\n---\n# {{date}}\n\n## One Thing (today is a success if...)\n- \n\n${TIME_LOG}\n\n${JOTS}\n\n## Status update\n%% status:start %%\n%% status:end %%\n\n## Shutdown\n- [ ] What pulled me away today? → \n- [ ] Tomorrow's One Thing chosen\n`,
   "Task Note": `---\ntype: task\nstatus: todo\nproject: "{{project}}"\ncreated: {{date}}\nactual_mins: 0\n---\n# {{title}}\n\n**Asked:** {{asked}}\n\n${TIME_LOG}\n`,
   Meeting: `---\ntype: meeting\ndate: {{date}}\nseries: "{{series}}"\n---\n# {{title}}\n\nPrevious: {{previous}}\n\n## Open actions from last time\n{{carryover}}\n\n## Notes\n- \n\n## Actions\n- [ ] \n\n${TIME_LOG}\n`,
   Project: `---\ntype: project\nstatus: active\nstart: {{date}}\n---\n# {{title}}\n\n## Tasks\n\n${TIME_LOG}\n`,
@@ -106,7 +259,8 @@ function oneLine(s: string): string {
 
 class PromptModal extends Modal {
   private done = false;
-  constructor(app: App, private heading: string, private onSubmit: (value: string) => void) {
+  /** With `optional`, an empty answer is accepted and Esc submits "" too, so the flow always continues. */
+  constructor(app: App, private heading: string, private onSubmit: (value: string) => void, private optional = false) {
     super(app);
   }
   onOpen(): void {
@@ -114,9 +268,10 @@ class PromptModal extends Modal {
     contentEl.createEl("h3", { text: this.heading });
     const input = contentEl.createEl("input", { type: "text" });
     input.style.width = "100%";
+    input.setAttribute("aria-label", this.heading);
     const submit = () => {
       const v = input.value.trim();
-      if (!v || this.done) return;
+      if ((!v && !this.optional) || this.done) return;
       this.done = true;
       this.close();
       this.onSubmit(v);
@@ -127,13 +282,17 @@ class PromptModal extends Modal {
         submit();
       }
     });
-    const btn = contentEl.createEl("button", { text: "OK", cls: "mod-cta" });
+    const btn = contentEl.createEl("button", { text: this.optional ? "OK (or skip)" : "OK", cls: "mod-cta" });
     btn.style.marginTop = "12px";
     btn.addEventListener("click", submit);
     window.setTimeout(() => input.focus(), 0);
   }
   onClose(): void {
     this.contentEl.empty();
+    if (this.optional && !this.done) {
+      this.done = true;
+      this.onSubmit("");
+    }
   }
 }
 
@@ -207,13 +366,154 @@ class ForgotModal extends Modal {
   }
 }
 
+/** The one Session screen: start, log a finished piece of work, or edit and stop the running timer. */
+/** Type-ahead for the Task box: any note in the vault. */
+class TaskSuggest extends AbstractInputSuggest<TFile> {
+  constructor(app: App, input: HTMLInputElement, private find: (q: string) => TFile[], private onPick: (path: string, label: string) => void) {
+    super(app, input);
+  }
+  protected getSuggestions(query: string): TFile[] {
+    return this.find(query);
+  }
+  renderSuggestion(file: TFile, el: HTMLElement): void {
+    el.createDiv({ text: file.basename });
+    const folder = file.parent && !file.parent.isRoot() ? file.parent.path : "";
+    if (folder) el.createEl("small", { text: folder, cls: "wos-suggest-folder" });
+  }
+  selectSuggestion(file: TFile): void {
+    this.onPick(file.path, file.basename);
+    this.close();
+  }
+}
+
+/** Ctrl+Shift+J: what happened, which note, where to write. */
+class JotModal extends Modal {
+  constructor(app: App, private state: JotState, private onDone: (v: JotValues) => void, private find: (q: string) => TFile[]) {
+    super(app);
+  }
+  onOpen(): void {
+    this.modalEl.addClass("wos-session-modal");
+    this.titleEl.setText(`✏️ ${QUICK_LOG}`);
+    const input = renderJot(
+      this.contentEl,
+      this.state,
+      (v) => {
+        this.close();
+        this.onDone(v);
+      },
+      (el, onPick) => new TaskSuggest(this.app, el, this.find, onPick),
+    );
+    if (!Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+  }
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/** New task: name, "Add to" (any note), task note or not. */
+class AddTaskModal extends Modal {
+  constructor(app: App, private state: AddTaskState, private onDone: (v: AddTaskValues) => void, private find: (q: string) => TFile[]) {
+    super(app);
+  }
+  onOpen(): void {
+    this.modalEl.addClass("wos-session-modal");
+    this.titleEl.setText("New task");
+    const input = renderAddTask(
+      this.contentEl,
+      this.state,
+      (v) => {
+        this.close();
+        this.onDone(v);
+      },
+      (el, onPick) => new TaskSuggest(this.app, el, this.find, onPick),
+    );
+    if (!Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+  }
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+class SessionModal extends Modal {
+  constructor(
+    app: App,
+    private state: SessionState,
+    private onDone: (v: SessionValues) => void,
+    private onMore?: () => void,
+    private find?: (q: string) => TFile[],
+  ) {
+    super(app);
+  }
+  onOpen(): void {
+    this.modalEl.addClass("wos-session-modal");
+    this.titleEl.setText(this.state.running ? `⏱ ${TASK_TIMER}: timing now` : `⏱ ${TASK_TIMER}`);
+    const input = renderSession(
+      this.contentEl,
+      this.state,
+      (v) => {
+        this.close();
+        this.onDone(v);
+      },
+      this.onMore
+        ? () => {
+          this.close();
+          this.onMore?.();
+        }
+        : undefined,
+      (input, onPick) => {
+        const find = this.find;
+        if (find) new TaskSuggest(this.app, input, find, onPick);
+      },
+    );
+    // on a phone the keyboard would cover half the screen at once, so only focus on desktop
+    if (!Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+  }
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/** At Stop: did you do what you said? One tap. Esc saves without a mark. */
+class OutcomeModal extends Modal {
+  private picked = false;
+  constructor(app: App, private promise: string, private onPick: (mark: string) => void) {
+    super(app);
+  }
+  onOpen(): void {
+    this.titleEl.setText("Did you do it?");
+    const { contentEl } = this;
+    contentEl.addClass("wos-quick");
+    contentEl.createEl("div", { cls: "wos-q-running", text: `You said: ${this.promise}` });
+    const row = contentEl.createDiv({ cls: "wos-q-buttons" });
+    OUTCOMES.forEach((o, i) => {
+      const b = row.createEl("button", { text: o.label, cls: i === 0 ? "mod-cta wos-q-main" : "wos-q-main" });
+      b.addEventListener("click", () => this.pick(o.mark));
+      if (i === 0) window.setTimeout(() => b.focus(), 0);
+    });
+    contentEl.createEl("div", { cls: "wos-q-label", text: "Be honest: it is only for you. Esc saves without a mark." });
+  }
+  private pick(mark: string): void {
+    if (this.picked) return;
+    this.picked = true;
+    this.close();
+    this.onPick(mark);
+  }
+  onClose(): void {
+    this.contentEl.empty();
+    if (!this.picked) {
+      this.picked = true;
+      this.onPick("");
+    }
+  }
+}
+
 /** One menu for everything: a single hotkey (or one tap on the phone), then a letter. */
 class MenuModal extends Modal {
   constructor(app: App, private status: string, private items: MenuItem[], private version = "") {
     super(app);
   }
   onOpen(): void {
-    this.titleEl.setText("Work OS");
+    this.titleEl.setText(MENU_NAME);
     const pick = (item: MenuItem) => {
       this.close();
       item.run();
@@ -234,6 +534,13 @@ class MenuModal extends Modal {
 export default class WorkOSLogger extends Plugin {
   store: Store = { settings: { ...DEFAULTS }, lastLog: null };
   running: Timer | null = null;
+  /** A task set aside with Pause; Menu → C picks it up again. */
+  paused: Timer | null = null;
+  /** The pinned task (Menu → G): start, jot and "log forgotten" use it until it is cleared. */
+  pin: Pin | null = null;
+  private filters = new WeakMap<HTMLElement, DateFilter>();
+  /** Start time of the session whose focus goal was already celebrated, so the 🎯 message shows once. */
+  private goalShown: number | null = null;
   inboxCount = 0;
   todayTotal = 0;
   private statusEl: HTMLElement | null = null;
@@ -246,24 +553,40 @@ export default class WorkOSLogger extends Plugin {
 
   async onload(): Promise<void> {
     const saved = (await this.loadData()) as Partial<Store> | null;
-    if (saved) this.store = { settings: { ...DEFAULTS, ...(saved.settings ?? {}) }, lastLog: saved.lastLog ?? null };
+    if (saved) {
+      const s: Partial<Settings> = saved.settings ?? {};
+      this.store = {
+        settings: { ...DEFAULTS, ...s, folders: { ...DEFAULT_FOLDERS, ...(s.folders ?? {}) } },
+        lastLog: saved.lastLog ?? null,
+      };
+    }
+    applyFolders(this.store.settings.folders);
 
-    this.addRibbonIcon("layout-grid", "Work OS menu", () => void this.openMenu());
-    this.addRibbonIcon("timer", "Start / stop timer on this note", () => void this.toggle());
-    this.addRibbonIcon("inbox", "Capture to Inbox", () => this.captureInbox());
+    // Three buttons: ⏱ Task Timer, ✏️ Quick Log, and the full menu.
+    this.addRibbonIcon("timer", `${TASK_TIMER}: start, stop or log time on a task (Ctrl+Shift+K)`, () => this.openQuickLog());
+    this.addRibbonIcon("pencil", `${QUICK_LOG}: log an action with its time (Ctrl+Shift+J)`, () => this.jot());
+    this.addRibbonIcon("layout-grid", `${MENU_NAME}: everything else (Ctrl+Shift+M)`, () => void this.openMenu());
     this.statusEl = this.addStatusBarItem();
-    this.statusEl.addEventListener("click", () => void this.openMenu());
+    this.statusEl.addEventListener("click", () => this.openQuickLog());
     this.registerInterval(window.setInterval(() => this.renderStatus(), 15000));
 
-    // The only preset hotkey. Everything else is a letter inside the menu, which cannot clash with other commands.
+    // Three preset hotkeys. Command ids never change, so keys set in Settings → Hotkeys keep working.
+    this.addCommand({
+      id: "start-stop-log",
+      name: `${TASK_TIMER} (start, stop or log)`,
+      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "k" }],
+      callback: () => this.openQuickLog(),
+    });
     this.addCommand({
       id: "open-menu",
-      name: "Open menu",
+      name: `${MENU_NAME} (open)`,
       hotkeys: [{ modifiers: ["Mod", "Shift"], key: "m" }],
       callback: () => void this.openMenu(),
     });
     for (const item of this.menuItems()) {
-      this.addCommand({ id: item.id, name: item.label, callback: () => item.run() });
+      // Quick Log gets its own key: Ctrl+Shift+J, type "3:00 ate lunch", Enter
+      const hotkeys = item.id === "jot" ? [{ modifiers: ["Mod", "Shift"] as Modifier[], key: "j" }] : undefined;
+      this.addCommand({ id: item.id, name: item.id === "jot" ? `${QUICK_LOG} (log an action)` : item.label, hotkeys, callback: () => item.run() });
     }
 
     this.addCommand({ id: "flatten-daily", name: "Move journal notes into 01 Journal", callback: () => void this.flattenDailies() });
@@ -282,11 +605,15 @@ export default class WorkOSLogger extends Plugin {
         this.dayCache.delete(oldPath);
         const r = this.running;
         if (r && r.path === oldPath && file instanceof TFile) void this.setRunning({ ...r, path: file.path, title: file.basename });
+        const p = this.paused;
+        if (p && p.path === oldPath && file instanceof TFile) void this.setRunning(this.running, { ...p, path: file.path, title: file.basename });
+        if (this.pin?.path === oldPath && file instanceof TFile) void this.setRunning(this.running, this.paused, { path: file.path, title: file.basename });
         if (oldPath.startsWith(F.inboxFolder + "/") || file.path.startsWith(F.inboxFolder + "/")) void this.refreshInbox().then(() => this.scheduleRefresh());
       }),
     );
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
+        if (this.fm(file).type === "task" || this.isDaily(file.path)) this.scheduleSync(file);
         if (this.fm(file).type === "task") this.scheduleRefresh(); // a task was finished or reopened, here or on the other device
       }),
     );
@@ -307,6 +634,7 @@ export default class WorkOSLogger extends Plugin {
         await this.refreshAll();
         const r = this.running;
         if (r) new Notice(`▶ Timer still running on "${r.title}" since ${hhmm(new Date(r.start))}`);
+        else if (this.paused) new Notice(`⏸ "${this.paused.title}" is paused. Menu → C continues it.`);
         const nested = this.nestedDailies().length;
         if (nested) {
           const n = new Notice(`${nested} journal note${nested === 1 ? " is" : "s are"} still in old folders.\nClick here to move them all into ${F.daily}.`, 0);
@@ -326,6 +654,18 @@ export default class WorkOSLogger extends Plugin {
       this.dayCache.delete(path);
       this.scheduleRefresh();
     }
+  }
+
+  private syncTimers = new Map<string, number>();
+
+  /** Waits until you stop typing for 2 seconds, so totals are never rewritten mid-edit. */
+  private scheduleSync(file: TFile): void {
+    const prev = this.syncTimers.get(file.path);
+    if (prev !== undefined) window.clearTimeout(prev);
+    this.syncTimers.set(file.path, window.setTimeout(() => {
+      this.syncTimers.delete(file.path);
+      if (this.file(file.path)) void this.syncTotals(file);
+    }, 2000));
   }
 
   private scheduleRefresh(): void {
@@ -357,7 +697,8 @@ export default class WorkOSLogger extends Plugin {
   async paintTaskList(el: HTMLElement): Promise<void> {
     try {
       const showAll = this.showAll.get(el) ?? false;
-      const sections = await this.collectTasks(showAll);
+      const filter = this.filters.get(el) ?? { mode: "all" };
+      const sections = await this.collectTasks(showAll, filter);
       const foot = el.ownerDocument.createElement("div");
       foot.className = "wos-tasks-foot";
       const b = foot.ownerDocument.createElement("button");
@@ -368,7 +709,13 @@ export default class WorkOSLogger extends Plugin {
         void this.paintTaskList(el);
       });
       foot.appendChild(b);
-      renderTaskList(el, this.today(), sections, foot);
+      renderTaskList(el, this.today(), sections, foot, {
+        current: filter,
+        onChange: (f) => {
+          this.filters.set(el, f);
+          void this.paintTaskList(el);
+        },
+      });
     } catch (e) {
       console.error("Work OS Logger: task list", e);
       el.textContent = "The task list could not be drawn. See the developer console.";
@@ -376,7 +723,12 @@ export default class WorkOSLogger extends Plugin {
   }
 
   /** Open task notes, plus every unticked checkbox in every note. Routine checklists are hidden unless asked for. */
-  async collectTasks(showAll: boolean): Promise<{ title: string; empty: string; groups: TaskGroup[] }[]> {
+  async collectTasks(showAll: boolean, filter: DateFilter = { mode: "all" }): Promise<{ title: string; empty: string; groups: TaskGroup[] }[]> {
+    const today = this.today();
+    const keep = (r: TaskRow) => matchesDate(r.due, filter, today);
+    /** High priority first, then the earliest date, then by name; rows with neither keep their order. */
+    const byPrio = (a: TaskRow, b: TaskRow) =>
+      priorityRank(a.priority) - priorityRank(b.priority) || (a.due ?? "9999").localeCompare(b.due ?? "9999");
     const files = this.app.vault
       .getMarkdownFiles()
       .filter((f) => !f.path.startsWith(F.templates + "/") && !f.path.startsWith(F.archive + "/") && f.path !== F.now);
@@ -401,13 +753,16 @@ export default class WorkOSLogger extends Plugin {
           title: f.basename,
           sub: `${status}${spent ? ` · ${fmtDur(spent)} spent` : ""}${this.running?.path === f.path ? " · ▶ timing now" : ""}`,
           due: fm.due ? String(fm.due).slice(0, 10) : null,
+          priority: parsePriority(fm.priority),
           done: false,
           onToggle: () => void this.finishTaskFile(f),
           onOpen: () => void this.openFile(f),
         };
-        const list = byProject.get(project) ?? [];
-        list.push(row);
-        byProject.set(project, list);
+        if (keep(row)) {
+          const list = byProject.get(project) ?? [];
+          list.push(row);
+          byProject.set(project, list);
+        }
       }
       const content = await this.app.vault.cachedRead(f);
       if (!/\[ \]/.test(content)) continue;
@@ -417,21 +772,24 @@ export default class WorkOSLogger extends Plugin {
         const only = /^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(it.text.trim());
         if (only && taskNames.has(only[1])) continue; // that task is already listed above
         if (!showAll && routine(f, fm.type, it.heading)) continue;
-        rows.push({
+        const row: TaskRow = {
           key: `${f.path}:${it.line}`,
-          title: plainText(it.text.replace(/📅\s*\d{4}-\d\d-\d\d/, "").trim()),
+          title: plainText(stripTaskMarks(it.text)),
           sub: it.heading,
           due: dueOf(it.text),
+          priority: priorityOfText(it.text),
           done: false,
           onToggle: () => void this.toggleCheckbox(f, it.line, it.text),
           onOpen: () => void this.openAt(f, it.line),
-        });
+        };
+        if (keep(row)) rows.push(row);
       }
       if (rows.length === 0) continue;
+      rows.sort(byPrio); // stable: undated, unprioritised lines keep the note's order
       const daily = this.isDaily(f.path);
       noteGroups.push({ group: { name: daily ? `Day ${f.basename}` : f.basename, rows }, sort: daily ? `0-${f.basename}` : `1-${f.basename}` });
     }
-    for (const rows of byProject.values()) rows.sort((a, b) => (a.due ?? "9999") < (b.due ?? "9999") ? -1 : (a.due ?? "9999") > (b.due ?? "9999") ? 1 : a.title < b.title ? -1 : 1);
+    for (const rows of byProject.values()) rows.sort((a, b) => byPrio(a, b) || a.title.localeCompare(b.title));
     const projectGroups = Array.from(byProject.entries())
       .sort((a, b) => (a[0] === NONE ? 1 : b[0] === NONE ? -1 : a[0] < b[0] ? -1 : 1))
       .map(([name, rows]) => ({ name, rows }));
@@ -442,9 +800,10 @@ export default class WorkOSLogger extends Plugin {
       if (da !== db) return da ? -1 : 1;
       return a.sort < b.sort ? -1 : 1;
     });
+    const dated = filter.mode !== "all";
     return [
-      { title: "Task notes (tick = finished)", empty: "No open task notes. Menu → T makes one.", groups: projectGroups },
-      { title: "Checkboxes in your notes", empty: "No open checkboxes anywhere.", groups: noteGroups.map((g) => g.group) },
+      { title: "Task notes (tick = finished)", empty: dated ? "No task notes with a date in this range. Menu → Q sets a task's date." : "No open task notes. Menu → T makes one.", groups: projectGroups },
+      { title: "Checkboxes in your notes", empty: dated ? "No checkboxes with a 📅 date in this range." : "No open checkboxes anywhere.", groups: noteGroups.map((g) => g.group) },
     ];
   }
 
@@ -511,65 +870,82 @@ export default class WorkOSLogger extends Plugin {
 
   menuItems(): (MenuItem & { id: string })[] {
     const r = this.running;
+    const p = this.paused;
     const item = (key: string, id: string, group: string, label: string, run: () => unknown, hint?: string) =>
       ({ key, id, group, label, hint, run: () => void run() });
+    // The everyday buttons come first, in plain words. Everything else is under "Sometimes".
+    // (Picking the task and where to write live on the Start screen, so they have no buttons of their own.)
+    const DAY = "Every day";
+    const MORE = "Sometimes";
     return [
-      item("s", "toggle-timer", "Timer", r ? "Stop the timer" : "Start timer on this note", () => this.toggle(), r ? `logs ${r.title}` : "asks what you are doing"),
-      item("t", "new-task", "Timer", "New task", () => this.newTask(), "type a name, timer starts"),
-      item("e", "step-done", "Timer", "Next step", () => this.stepDone(), r ? "logs this step, asks what is next" : "starts the timer if it is off"),
-      item("b", "back", "Timer", "Back to what I was doing", () => this.goBack(), r?.back ? `back to ${r.back.title}` : "after an interruption"),
-      item("r", "resume-task", "Timer", "Resume a task", () => this.resumeTask(), "pick from open tasks"),
-      item("d", "finish-task", "Timer", "Finish this task", () => this.finishTask()),
-      item("m", "start-meeting", "Timer", "Start a meeting", () => this.startMeeting()),
-      item("l", "log-forgotten", "Timer", "Log time I forgot", () => this.logForgotten(), "pick how long"),
-      item("z", "undo-last-log", "Timer", "Undo the last time log", () => this.undoLast()),
-      item("i", "interrupted", "Capture", "Interrupted", () => this.interrupted(), "note it for later, or deal with it now"),
-      item("p", "process-inbox", "Capture", `Clear the Inbox${this.inboxCount ? ` (${this.inboxCount})` : ""}`, () => this.processInbox()),
-      item("v", "capture-clipboard", "Capture", "Save copied text", () => this.captureClipboard(), "to a project or the Inbox"),
-      item("u", "copy-status", "Report", "Copy today's status", () => this.copyStatus()),
-      item("w", "weekly-report", "Report", "Build this week's report", () => this.weeklyReport()),
-      item("a", "all-tasks", "Go to", "All tasks in one list", () => this.openPath(F.allTasks), "task notes and every checkbox"),
-      item("f", "file-history", "Go to", "File history", () => this.openPath(F.history), "every new file, newest first"),
-      item("o", "open-today", "Go to", "Today's note", () => this.openToday()),
-      item("h", "open-home", "Go to", "Home (scoreboard)", () => this.openPath(F.home)),
-      item("n", "new-project", "Go to", "New project", () => this.newProject()),
-      item("k", "check-hotkeys", "Go to", "Check hotkey conflicts", () => this.checkHotkeys(false)),
-      item("x", "remove-samples", "Go to", "Remove the sample data", () => this.askRemoveSamples(), "when you have finished trying"),
+      item("s", "toggle-timer", DAY, r ? "⏹ Stop" : `⏱ ${TASK_TIMER}`, () => this.toggle(), r ? r.label || r.title : "start, stop or log time · Ctrl+Shift+K"),
+      item("j", "jot", DAY, `✏️ ${QUICK_LOG}`, () => this.jot(), "log an action, e.g. 3:00 ate lunch · Ctrl+Shift+J"),
+      item("c", "pause-timer", DAY, r ? "⏸ Pause" : p ? "▶ Continue" : "⏸ Pause", () => this.pauseOrContinue(), r ? "for a break" : p ? p.title : "nothing is running"),
+      item("i", "interrupted", DAY, "⚡ Something came up", () => this.interrupted(), "call, message, a person"),
+      item("t", "new-task", DAY, "➕ New task", () => this.newTask(), r ? "add it, or switch to it" : "start it, or add it"),
+      item("d", "finish-task", DAY, "✅ Task done", () => this.finishTask()),
+      item("a", "all-tasks", DAY, "📋 See all tasks", () => this.openPath(F.allTasks), "by date and priority"),
+
+      item("e", "step-done", MORE, "Next step", () => this.stepDone(), "gives each step its own time"),
+      item("b", "back", MORE, "Go back to my task", () => this.goBack(), r?.back ? r.back.title : "after something came up"),
+      item("r", "resume-task", MORE, "Open an old task", () => this.resumeTask(), "and start it"),
+      item("q", "date-priority", MORE, "Date & priority", () => this.setDatePriority()),
+      item("z", "undo-last-log", MORE, "Undo last log", () => this.undoLast()),
+      item("m", "start-meeting", MORE, "Meeting", () => this.startMeeting()),
+      item("v", "capture-clipboard", MORE, "Save copied text", () => this.captureClipboard()),
+      item("p", "process-inbox", MORE, `Clear the Inbox${this.inboxCount ? ` (${this.inboxCount})` : ""}`, () => this.processInbox()),
+      item("u", "copy-status", MORE, "Copy today's status", () => this.copyStatus()),
+      item("w", "weekly-report", MORE, "This week's report", () => this.weeklyReport()),
+      item("o", "open-today", MORE, "Today's note", () => this.openToday()),
+      item("h", "open-home", MORE, "Home (scoreboard)", () => this.openPath(F.home)),
+      item("n", "new-project", MORE, "New project", () => this.newProject()),
+      item("f", "file-history", MORE, "File history", () => this.openPath(F.history)),
+      item("k", "check-hotkeys", MORE, "Check hotkeys", () => this.checkHotkeys(false)),
+      item("x", "remove-samples", MORE, "Remove samples", () => this.askRemoveSamples()),
     ];
   }
 
   async openMenu(): Promise<void> {
     const r = this.running;
     const inbox = this.inboxCount ? ` · 📥 ${this.inboxCount} in Inbox` : "";
+    const paused = this.paused ? ` · ⏸ ${this.paused.title} paused` : "";
     const status = r
-      ? `▶ ${r.title} · ${fmtDur(Math.max(0, Math.round((Date.now() - r.start) / 60000)))}${inbox}`
-      : `Nothing is being timed · today ${fmtDur(this.todayTotal)}${inbox}`;
+      ? `▶ ${r.title} · ${fmtDur(Math.max(0, Math.round((Date.now() - r.start) / 60000)))}${paused}${inbox}`
+      : `Nothing is being timed · today ${fmtDur(this.todayTotal)}${paused}${inbox}`;
     new MenuModal(this.app, status, this.menuItems(), this.manifest.version).open();
   }
 
-  /** Reports any other command that uses the same key as the menu. Uses Obsidian internals, so it fails softly. */
+  /** Reports any other command that uses the same key as Start/stop or Note the time. Uses Obsidian internals, so it fails softly. */
   checkHotkeys(quietIfOk: boolean): void {
     try {
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const app = this.app as any;
-      const mine = `${this.manifest.id}:open-menu`;
       const get = (id: string): { modifiers: string[]; key: string }[] =>
         app.hotkeyManager.getHotkeys(id) ?? app.hotkeyManager.getDefaultHotkeys(id) ?? [];
       const norm = (hk: { modifiers: string[]; key: string }) =>
         hk.modifiers.map((m) => (m === "Mod" ? (Platform.isMacOS ? "Meta" : "Ctrl") : m)).sort().join("+") + "+" + String(hk.key).toLowerCase();
-      const myKeys = get(mine).map(norm);
-      if (myKeys.length === 0) {
-        new Notice('The Work OS menu has no hotkey. Set one in Settings → Hotkeys → search "Work OS".', 12000);
-        return;
+      const ours: [string, string][] = [
+        [`${this.manifest.id}:start-stop-log`, TASK_TIMER],
+        [`${this.manifest.id}:jot`, QUICK_LOG],
+        [`${this.manifest.id}:open-menu`, MENU_NAME],
+      ];
+      const problems: string[] = [];
+      for (const [mine, label] of ours) {
+        const myKeys = get(mine).map(norm);
+        if (myKeys.length === 0) {
+          problems.push(`"${label}" has no key. Set one in Settings → Hotkeys → search "${label}".`);
+          continue;
+        }
+        const clashes: string[] = [];
+        for (const [id, cmd] of Object.entries(app.commands.commands as Record<string, { name: string }>)) {
+          if (id !== mine && get(id).some((hk) => myKeys.includes(norm(hk)))) clashes.push(cmd.name);
+        }
+        if (clashes.length) problems.push(`⚠ The "${label}" key is also used by: ${clashes.join(", ")}.`);
       }
-      const clashes: string[] = [];
-      for (const [id, cmd] of Object.entries(app.commands.commands as Record<string, { name: string }>)) {
-        if (id !== mine && get(id).some((hk) => myKeys.includes(norm(hk)))) clashes.push(cmd.name);
-      }
-      if (clashes.length) {
-        new Notice(`⚠ The Work OS menu key is also used by: ${clashes.join(", ")}.\nChange one of them in Settings → Hotkeys.`, 20000);
+      if (problems.length) {
+        new Notice(`${problems.join("\n")}\nChange it in Settings → Hotkeys.`, 20000);
       } else if (!quietIfOk) {
-        new Notice("✔ No conflict: the Work OS menu key is used by nothing else in this vault.", 8000);
+        new Notice("✔ No conflict: Ctrl+Shift+K, Ctrl+Shift+J and Ctrl+Shift+M are used by nothing else in this vault.", 8000);
       }
     } catch {
       if (!quietIfOk) new Notice('Could not check automatically. Open Settings → Hotkeys, search "Work OS": Obsidian marks a clashing key in red.', 12000);
@@ -618,8 +994,11 @@ export default class WorkOSLogger extends Plugin {
     this.dayCache.delete(file.path);
   }
 
+  /** A template from the templates folder; the daily one may be set on its own. Falls back to a built-in one. */
   private async tpl(name: string): Promise<string> {
-    const f = this.file(`${F.templates}/${name}.md`);
+    const own = name === "Daily" ? this.store.settings.dailyTemplate.trim() : "";
+    const path = own ? (own.endsWith(".md") ? own : `${own}.md`) : inFolder(F.templates, `${name}.md`);
+    const f = this.file(normalizePath(path));
     return f ? this.app.vault.read(f) : FALLBACK[name] ?? "";
   }
 
@@ -627,20 +1006,142 @@ export default class WorkOSLogger extends Plugin {
     await this.app.workspace.getLeaf(false).openFile(file);
   }
 
+  /** The notes the add-on needs, made from built-in starters when they are missing (for example in a new vault). */
+  private starterFor(path: string): string | null {
+    if (path === F.home) return STARTER.home;
+    if (path === F.allTasks) return STARTER.allTasks;
+    if (path === F.tasksFile) return STARTER.tasksFile;
+    return null;
+  }
+
   private async openPath(path: string): Promise<void> {
-    const f = this.file(path);
+    const starter = this.starterFor(path);
+    const f = this.file(path) ?? (starter !== null ? await this.createNote(path, starter) : null);
     if (f) await this.openFile(f);
     else new Notice(`Could not find ${path}`);
+  }
+
+  private applyTimer: number | null = null;
+
+  /** Settings changed: rebuild the paths and everything drawn from them, once typing pauses. */
+  scheduleApply(): void {
+    if (this.applyTimer !== null) window.clearTimeout(this.applyTimer);
+    this.applyTimer = window.setTimeout(() => {
+      this.applyTimer = null;
+      applyFolders(this.store.settings.folders);
+      this.dayCache.clear();
+      void (async () => {
+        await this.loadRunning();
+        await this.refreshInbox();
+        await this.refreshAll();
+        await this.paintTaskLists();
+      })();
+    }, 600);
+  }
+
+  /** For the settings: where today's note is, with the current folder and name format. */
+  todayPathPreview(): string {
+    const s = this.store.settings;
+    return inFolder(cleanFolder(s.folders.daily), `${moment().format(s.dailyFormat || "YYYY-MM-DD")}.md`);
+  }
+
+  /**
+   * Reads the daily-note folder, name format and template from Periodic Notes or Obsidian's Daily notes, and the
+   * templates folder from Obsidian's Templates. Returns what was found, or "" if nothing.
+   */
+  async detectFromVault(): Promise<string> {
+    const adapter = this.app.vault.adapter;
+    const dir = this.app.vault.configDir;
+    const readJson = async (path: string): Promise<Record<string, unknown> | null> => {
+      try {
+        if (!(await adapter.exists(path))) return null;
+        const v: unknown = JSON.parse(await adapter.read(path));
+        return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+      } catch {
+        return null;
+      }
+    };
+    const str = (o: unknown, k: string): string => {
+      const v = o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined;
+      return typeof v === "string" ? v : "";
+    };
+    const periodic = await readJson(`${dir}/plugins/periodic-notes/data.json`);
+    const sets = periodic?.calendarSets;
+    const fromSet = Array.isArray(sets) && sets.length ? (sets[0] as Record<string, unknown>).day : undefined;
+    const day = periodic?.daily ?? fromSet ?? (await readJson(`${dir}/daily-notes.json`));
+    const week = periodic?.weekly;
+    const templates = await readJson(`${dir}/templates.json`);
+
+    const s = this.store.settings;
+    const found: string[] = [];
+    if (day) {
+      const folder = str(day, "folder");
+      const format = str(day, "format");
+      const template = str(day, "template") || str(day, "templatePath");
+      if (folder) found.push(`daily folder "${(s.folders.daily = cleanFolder(folder))}"`);
+      if (format) found.push(`name ${(s.dailyFormat = format)}`);
+      if (template) found.push(`template "${(s.dailyTemplate = template.replace(/\.md$/, ""))}"`);
+    }
+    const weekFolder = str(week, "folder");
+    if (weekFolder) found.push(`weekly folder "${(s.folders.weekly = cleanFolder(weekFolder))}"`);
+    const tplFolder = str(templates, "folder");
+    if (tplFolder) found.push(`templates "${(s.folders.templates = cleanFolder(tplFolder))}"`);
+    await this.save();
+    this.scheduleApply();
+    return found.join(", ");
+  }
+
+  /** Makes the folders and the few notes Work OS needs, without touching anything that already exists. */
+  async setUpVault(): Promise<void> {
+    const f = this.store.settings.folders;
+    for (const folder of [f.daily, f.tasks, f.projects, f.templates, f.inbox, f.system, F.looseTasks]) if (folder) await this.ensureFolder(folder);
+    for (const path of [F.home, F.allTasks, F.tasksFile]) if (!this.file(path)) await this.createNote(path, this.starterFor(path) ?? "");
+    await this.inboxFile();
+    await this.ensureDaily(this.today());
+    await this.refreshInbox();
+    await this.refreshAll();
+    new Notice("✔ Work OS is set up in this vault. Press Ctrl+Shift+K to start.", 8000);
   }
 
   async openToday(): Promise<void> {
     await this.openFile(await this.ensureDaily(this.today()));
   }
 
-  /** A daily note: named like 2026-11-19, in 01 Journal (or the old 01 Daily folder). */
+  /**
+   * The date (YYYY-MM-DD) of a daily note, or null if the path is not one. A daily note sits in the daily folder and is
+   * named with the daily date format (which may include subfolders, e.g. YYYY/MM/YYYY-MM-DD). A note named like
+   * 2026-11-19 in a subfolder of the daily folder (or the old 01 Daily folder) also counts.
+   */
+  private dailyDate(path: string): string | null {
+    if (!path.endsWith(".md")) return null;
+    const inDaily = !F.daily || path.startsWith(F.daily + "/");
+    if (!inDaily && !path.startsWith(LEGACY_DAILY + "/")) return null;
+    if (inDaily) {
+      const rel = (F.daily ? path.slice(F.daily.length + 1) : path).replace(/\.md$/, "");
+      const m = moment(rel, this.store.settings.dailyFormat, true);
+      if (m.isValid()) return m.format("YYYY-MM-DD");
+    }
+    const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    return DATE_NAME.test(base) ? base : null;
+  }
+
+  /** The heading logs are written under (from the settings). */
+  private logH(): string {
+    return asHeading(this.store.settings.logHeading, TIME_LOG);
+  }
+
+  /** Headings logs are read from: the chosen one, plus the old default so earlier logs keep counting. */
+  private logHeadings(): string[] {
+    const h = this.logH();
+    return h === DEFAULT_LOG_HEADING ? [h] : [h, DEFAULT_LOG_HEADING];
+  }
+
+  private notesH(): string {
+    return asHeading(this.store.settings.notesHeading, JOTS);
+  }
+
   private isDaily(path: string): boolean {
-    const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
-    return (path.startsWith(F.daily + "/") || path.startsWith(LEGACY_DAILY + "/")) && DATE_NAME.test(name);
+    return this.dailyDate(path) !== null;
   }
 
   private fm(file: TFile): Record<string, unknown> {
@@ -668,27 +1169,26 @@ export default class WorkOSLogger extends Plugin {
     new PickModal<string>(this.app, [...extra, ...this.projects()], (x) => x, placeholder, cb).open();
   }
 
-  /** Daily notes live flat in one folder: 01 Journal/2026-11-19.md (the same place Periodic Notes uses). */
+  /** Where the daily note for a date belongs: the daily folder + the date in the daily format (01 Journal/2026-11-19.md). */
   private dailyPath(date: string): string {
-    return `${F.daily}/${date}.md`;
+    const name = moment(date, "YYYY-MM-DD").format(this.store.settings.dailyFormat || "YYYY-MM-DD");
+    return inFolder(F.daily, `${name}.md`);
   }
 
-  /** Today's note wherever it is (an older note may still sit in a year/month subfolder), else a new flat one. */
+  /** The day's note wherever it is (an older one may sit in another subfolder), else a new one from the template. */
   private async ensureDaily(date: string): Promise<TFile> {
     const path = this.dailyPath(date);
-    const found = this.file(path) ?? this.app.vault.getMarkdownFiles().find((f) => f.basename === date && this.isDaily(f.path));
-    return found ?? this.createNote(path, fill(await this.tpl("Daily"), { date, title: date }));
+    const found = this.file(path) ?? this.app.vault.getMarkdownFiles().find((f) => this.dailyDate(f.path) === date);
+    const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+    return found ?? this.createNote(path, fill(await this.tpl("Daily"), { date, title }));
   }
 
-  /** Journal notes not yet in 01 Journal: daily notes in year/month subfolders or in 01 Daily, and old weekly/monthly/quarterly/yearly notes. */
+  /** Journal notes not where the settings say: daily notes in other subfolders or in 01 Daily, and old review notes. */
   nestedDailies(): TFile[] {
-    return this.app.vault
-      .getMarkdownFiles()
-      .filter(
-        (f) =>
-          (this.isDaily(f.path) && f.path !== this.dailyPath(f.basename)) ||
-          LEGACY_REVIEWS.some((folder) => f.path.startsWith(folder + "/")),
-      );
+    return this.app.vault.getMarkdownFiles().filter((f) => {
+      const d = this.dailyDate(f.path);
+      return (d !== null && f.path !== this.dailyPath(d)) || LEGACY_REVIEWS.some((folder) => f.path.startsWith(folder + "/"));
+    });
   }
 
   /** Moves every journal note into 01 Journal and removes the folders left empty. Links keep working. */
@@ -696,7 +1196,9 @@ export default class WorkOSLogger extends Plugin {
     let moved = 0;
     const skipped: string[] = [];
     for (const f of this.nestedDailies()) {
-      const target = `${F.daily}/${f.name}`;
+      const d = this.dailyDate(f.path);
+      const target = d ? this.dailyPath(d) : inFolder(F.daily, f.name);
+      await this.ensureFolder(target.split("/").slice(0, -1).join("/"));
       if (this.file(target)) {
         skipped.push(f.basename);
         continue;
@@ -733,10 +1235,11 @@ export default class WorkOSLogger extends Plugin {
       if (this.fm(f).sample === true) continue; // sample days never count
       let d = this.dayCache.get(f.path);
       if (!d) {
-        d = parseDaily(await this.app.vault.cachedRead(f), projects);
+        d = parseDaily(await this.app.vault.cachedRead(f), projects, this.logHeadings());
         this.dayCache.set(f.path, d);
       }
-      days[f.basename] = { ...d, done: [] };
+      const date = this.dailyDate(f.path);
+      if (date) days[date] = { ...d, done: [] };
     }
     for (const f of files) {
       if (f.path.startsWith(F.templates + "/")) continue;
@@ -756,6 +1259,23 @@ export default class WorkOSLogger extends Plugin {
   private async paint(el: HTMLElement, days?: Days): Promise<void> {
     try {
       renderScore(el, await this.score(days));
+      // what you promised to do right now, at the top of Home
+      const r = this.running;
+      const shown = r ?? this.paused;
+      if (shown) {
+        const box = el.ownerDocument.createElement("div");
+        box.className = "wos-now";
+        const add = (cls: string, text: string) => {
+          const s = el.ownerDocument.createElement("span");
+          s.className = cls;
+          s.textContent = text;
+          box.appendChild(s);
+        };
+        add("wos-now-task", `${r ? "▶ Now" : "⏸ Paused"}: ${shown.label || shown.title}`);
+        if (shown.label && !this.isDaily(shown.path)) add("wos-now-what", shown.title);
+        add("wos-now-sub", `since ${hhmm(new Date(shown.start))}${r?.target ? ` · focus ${fmtDur(r.target)}` : ""}`);
+        el.prepend(box);
+      }
     } catch (e) {
       console.error("Work OS Logger: scoreboard", e);
       el.textContent = "Work OS scoreboard could not be drawn. See the developer console.";
@@ -778,9 +1298,21 @@ export default class WorkOSLogger extends Plugin {
     if (!this.statusEl) return;
     const r = this.running;
     const inbox = this.inboxCount > 0 ? ` · 📥 ${this.inboxCount}` : "";
+    const p = this.paused;
     if (r) {
-      const mins = Math.max(0, Math.round((Date.now() - r.start) / 60000));
-      this.statusEl.setText(`▶ ${kindOf(r.activity).emoji} ${r.label ? r.label + " · " : ""}${r.title} · ${fmtDur(mins)}${inbox}`);
+      const mins = Math.max(0, Math.floor((Date.now() - r.start) / 60000));
+      const where = this.isDaily(r.path) ? "" : ` · ${r.title}`;
+      const time = r.target ? `${mins}/${r.target} min` : fmtDur(mins);
+      this.statusEl.setText(`▶ ${r.label || r.title}${r.label ? where : ""} · ${time}${p ? " · ⏸" : ""}${inbox}`);
+      this.statusEl.setAttribute("aria-label", "Open the Log screen");
+      if (r.target && mins >= r.target && this.goalShown !== r.start) {
+        this.goalShown = r.start;
+        new Notice(`🎯 ${r.target} minutes of focus on "${r.label || r.title}". Well done!\nStop now (S) to save it, or keep going.`, 15000);
+      }
+    } else if (p) {
+      this.statusEl.setText(`⏸ ${p.title} paused · Today ${fmtDur(this.todayTotal)}${inbox}`);
+    } else if (this.pin) {
+      this.statusEl.setText(`📌 ${this.pin.title} · ⏱ Today ${fmtDur(this.todayTotal)}${inbox}`);
     } else {
       this.statusEl.setText(`⏱ Today ${fmtDur(this.todayTotal)}${inbox}`);
     }
@@ -790,16 +1322,23 @@ export default class WorkOSLogger extends Plugin {
 
   async loadRunning(): Promise<void> {
     const f = this.file(F.now);
-    this.running = f ? parseNow(await this.app.vault.read(f)) : null;
+    const content = f ? await this.app.vault.read(f) : "";
+    this.running = parseNow(content);
+    this.paused = parsePaused(content);
+    this.pin = parsePin(content);
   }
 
-  async setRunning(t: Timer | null): Promise<void> {
+  /** Writes the running timer; the paused one and the pin are kept unless new values are given. */
+  async setRunning(t: Timer | null, paused: Timer | null = this.paused, pin: Pin | null = this.pin): Promise<void> {
     this.running = t;
-    const text = buildNow(t);
+    this.paused = paused;
+    this.pin = pin;
+    this.renderStatus(); // show it at once; the note is written right after
+    const text = buildNow(t, paused, pin);
     const f = this.file(F.now);
     if (f) await this.app.vault.process(f, () => text);
     else await this.createNote(F.now, text);
-    this.renderStatus();
+    this.scheduleRefresh(); // the "Now" box on Home
   }
 
   // ---------- inbox ----------
@@ -874,7 +1413,7 @@ export default class WorkOSLogger extends Plugin {
     if (action === 3) {
       await this.app.vault.trash(note, false);
     } else {
-      const folder = action === 1 ? `${F.projects}/${project}` : F.archive;
+      const folder = action === 1 ? `${pre(F.projects)}${project}` : F.archive;
       await this.ensureFolder(folder);
       const target = this.file(`${folder}/${note.name}`) ? `${folder}/${note.basename} (from Inbox).md` : `${folder}/${note.name}`;
       await this.app.fileManager.renameFile(note, target);
@@ -922,11 +1461,13 @@ export default class WorkOSLogger extends Plugin {
   async removeSamples(): Promise<number> {
     const timed = this.running ? this.file(this.running.path) : null;
     if (timed && this.fm(timed).sample === true) await this.setRunning(null);
+    const parked = this.paused ? this.file(this.paused.path) : null;
+    if (parked && this.fm(parked).sample === true) await this.setRunning(this.running, null);
     const samples = this.app.vault.getMarkdownFiles().filter((f) => !f.path.startsWith(F.templates + "/") && this.fm(f).sample === true);
     const folders = new Set<string>();
     for (const f of samples) {
       const m = new RegExp(`^${escapeRe(F.projects)}/([^/]+)/\\1\\.md$`).exec(f.path);
-      if (m) folders.add(`${F.projects}/${m[1]}`); // a sample project: remove its whole folder
+      if (m) folders.add(`${pre(F.projects)}${m[1]}`); // a sample project: remove its whole folder
     }
     for (const f of samples) {
       if (this.file(f.path)) await this.app.vault.trash(f, false);
@@ -966,19 +1507,149 @@ export default class WorkOSLogger extends Plugin {
   async toggle(): Promise<void> {
     await this.loadRunning(); // the other device may have started or stopped it
     if (this.running) return this.requestStop(false);
-    const f = this.app.workspace.getActiveFile();
-    if (!f) {
-      new Notice("Open the note you are working on, then start the timer.");
+    const f = this.pinnedFile() ?? this.app.workspace.getActiveFile();
+    if (this.paused && (!f || f.path === this.paused.path)) return this.continuePaused();
+    this.beginTask(f);
+  }
+
+  /**
+   * Every start goes through here: a small promise first (task, what you will do, how long), then the clock.
+   * Saying what you will do before starting is what keeps you on it.
+   */
+  beginTask(file: TFile | null, opts: { back?: Back | null; text?: string } = {}): void {
+    const task = file && !this.isDaily(file.path) && file.extension === "md" ? file : null;
+    const state = this.sessionState(task, false);
+    if (opts.text) state.text = opts.text;
+    new SessionModal(
+      this.app,
+      state,
+      (v) => void this.submitSession(v, false, opts.back ?? null),
+      () => void this.openMenu(),
+      (q) => this.taskSuggestions(q),
+    ).open();
+  }
+
+  /**
+   * Suggestions for the Task box. Empty box: the remembered task, open task notes, then recently opened notes.
+   * Typing: every note in the vault whose name or folder matches, names starting with the text first.
+   */
+  taskSuggestions(query: string): TFile[] {
+    const usable = (f: TFile | null): f is TFile =>
+      !!f && f.extension === "md" && !this.isDaily(f.path) && f.path !== F.now && !f.path.startsWith(F.templates + "/");
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      const seen = new Set<string>();
+      const out: TFile[] = [];
+      const add = (f: TFile | null) => {
+        if (usable(f) && !seen.has(f.path)) {
+          seen.add(f.path);
+          out.push(f);
+        }
+      };
+      add(this.pinnedFile());
+      this.openTasks().forEach(add);
+      for (const p of this.app.workspace.getLastOpenFiles()) add(this.file(p));
+      return out.slice(0, 30);
+    }
+    const score = (f: TFile): number => {
+      const name = f.basename.toLowerCase();
+      if (name.startsWith(q)) return 0;
+      if (name.includes(q)) return 1;
+      return f.path.toLowerCase().includes(q) ? 2 : 3;
+    };
+    return this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => usable(f) && score(f) < 3)
+      .sort((a, b) => score(a) - score(b) || a.basename.localeCompare(b.basename))
+      .slice(0, 30);
+  }
+
+  /** What the Session screen shows, from memory only, so it opens at once. `editRunning` = edit and stop the running timer. */
+  private sessionState(task: TFile | null, editRunning: boolean): SessionState {
+    const r = editRunning ? this.running : null;
+    const at = r ? new Date(r.start) : new Date();
+    const picked = task ?? this.pinnedFile();
+    return {
+      running: r ? { title: r.label ? `${r.label} · ${this.isDaily(r.path) ? "today's note" : r.title}` : r.title, isTask: !this.isDaily(r.path) } : null,
+      task: picked?.path ?? "",
+      taskLabel: picked?.basename ?? "",
+      writeTo: this.store.settings.logTo,
+      focus: this.store.settings.focusMins,
+      day: ymd(at),
+      start: hhmm(at),
+      text: r?.label ?? "",
+    };
+  }
+
+  /**
+   * The one place the Session screen lands.
+   * Starting: no end time = the clock starts (from the start time, which may be earlier than now); with an end time = a
+   * finished entry is saved at once. The picked task becomes the pinned one and every choice is remembered.
+   * Timing: Stop saves with the (possibly corrected) start and end, after the ✅ 🟡 😵 tap; "keep going" only saves the changes.
+   */
+  async submitSession(v: SessionValues, editRunning: boolean, back: Back | null): Promise<void> {
+    const at = (time: string) => new Date(`${v.day}T${time}:00`).getTime();
+    const startMs = Math.min(at(v.start), Date.now());
+    const endMs = v.end ? at(v.end) : null;
+    this.store.settings.logTo = v.writeTo;
+    if (!editRunning && endMs === null) this.store.settings.focusMins = v.focus;
+    await this.save();
+    await this.loadRunning();
+
+    const r = this.running;
+    if (editRunning) {
+      if (!r) {
+        new Notice("The timer was already stopped (maybe on your other device).");
+        return;
+      }
+      const edited: Timer = { ...r, start: startMs, label: v.text };
+      if (v.keepRunning) {
+        await this.setRunning(edited);
+        new Notice(`▶ Still going: ${v.text}, since ${hhmm(new Date(startMs))}.`);
+        return;
+      }
+      const end = endMs ?? Date.now();
+      if (end - startMs < 60000) {
+        new Notice("Less than a minute, so nothing was saved. The timer is still running.");
+        return;
+      }
+      this.askOutcome(edited, (mark) => {
+        void (async () => {
+          this.running = edited;
+          await this.stopTimer({ at: end, mins: Math.round((end - startMs) / 60000), mark });
+          this.offerBack(r);
+        })();
+      });
       return;
     }
-    await this.startTimer(f, "work", { ask: true });
+
+    const task = v.task ? this.file(v.task) : null;
+    if (v.task && !task) {
+      new Notice("That task note is gone. Pick another one.");
+      return;
+    }
+    // the task you pick is remembered for next time; "No task" clears it
+    await this.setRunning(this.running, this.paused, task ? { path: task.path, title: task.basename } : null);
+    const file = task ?? (await this.ensureDaily(v.day));
+    const kind = this.fm(file).type === "meeting" ? "meeting" : "work";
+    const activity = kind === "meeting" ? "meeting" : "work";
+    if (endMs === null) {
+      await this.startTimer(file, kind, { at: startMs, label: v.text, activity, back, target: v.focus });
+      return;
+    }
+    const mins = Math.round((endMs - at(v.start)) / 60000);
+    if (mins < 1) {
+      new Notice("Less than a minute, so nothing was saved.");
+      return;
+    }
+    await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false);
   }
 
   /**
    * Starts timing a note. With ask, a "What are you doing?" box follows; the clock already runs from the moment
    * of starting, and the answer is attached when picked.
    */
-  async startTimer(file: TFile, kind: "work" | "meeting" = "work", opts: { ask?: boolean; activity?: string; label?: string; back?: Back | null; at?: number } = {}): Promise<void> {
+  async startTimer(file: TFile, kind: "work" | "meeting" = "work", opts: { ask?: boolean; activity?: string; label?: string; back?: Back | null; at?: number; target?: number } = {}): Promise<void> {
     const r = this.running;
     if (r) {
       if (r.path === file.path && !opts.back) {
@@ -988,15 +1659,18 @@ export default class WorkOSLogger extends Plugin {
       await this.stopTimer({ quiet: true, at: opts.at });
     }
     const activity = kind === "meeting" ? "meeting" : opts.activity ?? "work";
-    await this.setRunning({ path: file.path, title: file.basename, start: opts.at ?? Date.now(), kind, activity, label: opts.label ?? "", back: opts.back ?? null });
+    const stillPaused = this.paused && this.paused.path !== file.path ? this.paused : null; // timing the paused note again un-pauses it
+    await this.setRunning({ path: file.path, title: file.basename, start: opts.at ?? Date.now(), kind, activity, label: opts.label ?? "", back: opts.back ?? null, target: opts.target ?? 0 }, stillPaused);
+    this.goalShown = null;
     const fm = this.fm(file);
     if (fm.type === "task" && (fm.status === "todo" || fm.status === "waiting")) {
       await this.app.fileManager.processFrontMatter(file, (m) => {
         m.status = "doing";
       });
     }
+    const shown = this.isDaily(file.path) ? "today's note" : file.basename;
     if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`);
-    else new Notice(`▶ Started: ${file.basename} · ${kindOf(activity).emoji} ${opts.label || kindOf(activity).label}`);
+    else new Notice(`▶ ${opts.label || kindOf(activity).label}\n${shown}${opts.target ? ` · focus ${fmtDur(opts.target)}` : ""}\nOnly this. Anything else that pops up: Menu → I → remember it for later.`, 7000);
   }
 
   /** Attaches "what I am doing" to the running timer without changing its start. */
@@ -1025,16 +1699,15 @@ export default class WorkOSLogger extends Plugin {
       new Notice("No timer is running.");
       return;
     }
-    const mins = Math.round((Date.now() - r.start) / 60000);
+    const at = Date.now(); // the clock stops now, not when the questions below are answered
+    const mins = Math.round((at - r.start) / 60000);
     const finish = (override?: number) => {
-      void (async () => {
-        if (withNote) {
-          new PromptModal(this.app, "What did you do? (a few words)", (note) => void this.stopTimer({ note, mins: override }).then(() => this.offerBack(r))).open();
-          return;
-        }
-        await this.stopTimer({ mins: override });
-        this.offerBack(r);
-      })();
+      const done = (mark: string) => void this.stopTimer({ mins: override, at, mark }).then(() => this.offerBack(r));
+      if (withNote) {
+        new PromptModal(this.app, "What did you do? (a few words)", (note) => void this.stopTimer({ note, mins: override, at }).then(() => this.offerBack(r))).open();
+        return;
+      }
+      this.askOutcome(r, done);
     };
     if (mins > this.store.settings.capMins) {
       new ForgotModal(this.app, r.title, mins, (picked) => {
@@ -1044,6 +1717,15 @@ export default class WorkOSLogger extends Plugin {
       return;
     }
     finish();
+  }
+
+  /** One honest tap after a session you promised: did you do it? Skipped for interruptions and sessions with no promise. */
+  private askOutcome(r: Timer, then: (mark: string) => void): void {
+    if (!r.label || r.activity === "interrupt" || r.kind === "meeting") {
+      then("");
+      return;
+    }
+    new OutcomeModal(this.app, r.label, then).open();
   }
 
   /** After an interruption is stopped: one tap to go back to the paused task. */
@@ -1078,26 +1760,199 @@ export default class WorkOSLogger extends Plugin {
     await this.resumeBack(back);
   }
 
-  /** Menu → I: note it for later (timer keeps going), or deal with it now (this task pauses, interruption time is logged). */
+  /**
+   * Menu → I: a call, a message, someone at your desk or an urgent task. Deal with it now (what you were doing is
+   * set aside and offered back afterwards), log one that already happened, or just note it for later.
+   */
   interrupted(): void {
-    const later = "Note it for later (keep working)";
-    const now = "Deal with it now (pause what I am doing)";
-    new PickModal<string>(this.app, [later, now], (x) => x, "Interrupted. What do you want to do?", (pick) => {
-      if (pick === later) this.captureInbox();
-      else void this.interruptNow();
+    const r = this.running;
+    const choices: { label: string; run: () => void }[] = [
+      ...INTERRUPT_TYPES.map((type) => ({ label: type, run: () => void this.interruptNow(type) })),
+      { label: "🔥 An urgent task", run: () => this.urgentTask() },
+      { label: "⏪ It is already over: log it", run: () => this.logPastInterruption() },
+      { label: "📥 Remember it for later", run: () => this.captureInbox() },
+    ];
+    new PickModal(this.app, choices, (c) => c.label, r ? `What came up? ("${r.title}" will wait)` : "What came up?", (c) => c.run()).open();
+  }
+
+  /** Times the interruption from this moment; what was running is logged up to now and offered back when you stop. */
+  async interruptNow(type: string, at = Date.now()): Promise<void> {
+    await this.loadRunning();
+    const r = this.running;
+    const back = r ? backOf(r) : null;
+    if (r) await this.stopTimer({ at, quiet: true });
+    const daily = await this.ensureDaily(ymd(new Date(at)));
+    await this.setRunning({ path: daily.path, title: "Interruption", start: at, kind: "work", activity: "interrupt", label: type, back });
+    new Notice(`⚡ ${type}: the clock is running.${back ? `\n"${back.title}" is waiting. Press Stop when you are done to go back.` : "\nPress Stop when you are done."}`, 9000);
+    new PromptModal(this.app, `${type}: who, or what about? (you can skip)`, (v) => {
+      if (v) void this.setActivity("interrupt", `${type} · ${v}`, at);
+    }, true).open();
+  }
+
+  /** Switch to another task right now; stopping it later offers to go back to what you were doing. */
+  urgentTask(): void {
+    const NEW = "➕ New task (type a name)";
+    const current = this.running?.path;
+    const tasks = this.openTasks().filter((f) => f.path !== current);
+    new PickModal<TFile | string>(this.app, [NEW, ...tasks], (x) => (typeof x === "string" ? x : x.basename), "Switch to which task?", (pick) => {
+      if (typeof pick !== "string") {
+        void this.switchTo(pick);
+        return;
+      }
+      new PromptModal(this.app, "Urgent task (start with a verb)", (raw) => {
+        const name = safeName(raw);
+        if (!name) return;
+        this.pickProject("Which project?", [NONE], (p) => {
+          void (async () => {
+            await this.loadRunning();
+            const back = this.running ? backOf(this.running) : null;
+            await this.createTask(name, p === NONE ? null : p, { back });
+          })();
+        });
+      }).open();
     }).open();
   }
 
-  async interruptNow(label = "", at = Date.now()): Promise<void> {
+  private async switchTo(file: TFile): Promise<void> {
+    await this.loadRunning();
+    const back = this.running ? backOf(this.running) : null;
+    await this.openFile(file);
+    this.beginTask(file, { back });
+  }
+
+  /** A call or chat that is already over: pick what and how long; it is logged ending now and taken out of the running timer. */
+  logPastInterruption(): void {
+    new PickModal<string>(this.app, [...INTERRUPT_TYPES], (x) => x, "What was it?", (type) => {
+      new PickModal<number>(this.app, [5, 10, 15, 20, 30, 45, 60, 90], (m) => fmtDur(m), `How long did it take? (${type}, ending now)`, (mins) => {
+        new PromptModal(this.app, `${type}: who or what about? (optional)`, (text) => void this.logPast(type, mins, text), true).open();
+      }).open();
+    }).open();
+  }
+
+  async logPast(type: string, mins: number, text: string): Promise<void> {
+    await this.loadRunning();
+    const now = Date.now();
+    const start = now - mins * 60000;
+    const r = this.running;
+    let skipped = "";
+    if (r) {
+      // the running timer was not really on its task during the interruption: log it up to where the interruption began
+      await this.setRunning({ ...r, start: now });
+      const before = r.start < start ? toMins(start - r.start) : 0;
+      if (before > this.store.settings.capMins) skipped = `\nThe timer on "${r.title}" had run ${fmtDur(before)} before that, which was not logged. Use Menu → L if it was real.`;
+      else if (before >= 1) await this.logSession(r, before, "", true);
+    }
+    const daily = await this.ensureDaily(ymd(new Date(start)));
+    const label = text ? `${type} · ${text}` : type;
+    await this.logSession({ path: daily.path, title: "Interruption", start, kind: "work", activity: "interrupt", label }, mins, "", false);
+    if (r) new Notice(`▶ Still timing "${r.title}" from now.${skipped}`, skipped ? 15000 : 6000);
+  }
+
+  // ---------- jot: a time-stamped line while working ----------
+
+  /** Menu → J: a diary line with the time, e.g. "3:00 ate lunch". The timer is not touched. */
+  /**
+   * Ctrl+Shift+J: "3:00 ate lunch" + which note (any note) + where to write. The note and the write-to choice are
+   * remembered until changed. Before a note was ever picked, the note being timed is suggested.
+   */
+  jot(): void {
+    const s = this.store.settings;
+    const remembered = s.jotTask === null ? (this.running && !this.isDaily(this.running.path) ? this.running.path : "") : s.jotTask;
+    const f = remembered ? this.file(remembered) : null;
+    new JotModal(
+      this.app,
+      { task: f?.path ?? "", taskLabel: f?.basename ?? "", writeTo: s.jotWriteTo },
+      (v) => void this.addJot(v),
+      (q) => this.taskSuggestions(q),
+    ).open();
+  }
+
+  async addJot(v: JotValues): Promise<void> {
+    const s = this.store.settings;
+    s.jotTask = v.task;
+    s.jotWriteTo = v.writeTo;
+    await this.save();
+    const now = new Date();
+    const parsed = leadingTime(oneLine(v.text), now);
+    const clean = parsed.rest;
+    if (!clean) return;
     await this.loadRunning();
     const r = this.running;
-    const back: Back | null = r && r.activity !== "interrupt" ? { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "" } : r?.back ?? null;
-    if (r) await this.stopTimer({ at, quiet: false });
-    const daily = await this.ensureDaily(ymd(new Date(at)));
-    await this.setRunning({ path: daily.path, title: "Interruption", start: at, kind: "work", activity: "interrupt", label, back });
-    if (label) return;
-    new PromptModal(this.app, "What is it? (optional, Esc to skip)", (v) => void this.setActivity("interrupt", v, at)).open();
-    new Notice(`⚡ Interruption timing started.${back ? `\n"${back.title}" is paused. Press Menu → S when done; you will be offered to go back.` : ""}`, 9000);
+    // the time picker wins over a time typed at the start of the text; neither = now
+    const picked = /^\d\d:\d\d$/.test(v.time) ? v.time : null;
+    const time = picked ?? parsed.time ?? hhmm(now);
+    const tags = tagList(v.tags);
+    const tail = tags ? ` ${tags}` : "";
+    const daily = await this.ensureDaily(ymd(now));
+    const target = v.task ? this.file(v.task) : null;
+    const task = target && target.extension === "md" && target.path !== daily.path && !this.isDaily(target.path) ? target : null;
+    const into = r && task && r.path === task.path && !picked && !parsed.time ? ` (${fmtDur(Math.max(0, Math.round((now.getTime() - r.start) / 60000)))} in)` : "";
+    // no note picked: today only. A note picked: where "Write to" says (both, the note only, or today only)
+    const toTask = task !== null && v.writeTo !== "daily";
+    const toDaily = task === null || v.writeTo !== "task";
+    // Default: under the time log, so timed sessions, interruptions and these lines read as one timeline.
+    // A Quick Log line has no [mins::], so it never changes the totals.
+    const inLog = s.quickUnder === "log";
+    const heading = inLog ? this.logH() : this.notesH();
+    const taskLine = inLog
+      ? `- ${ymd(now)} ${time} ${QUICK_MARK} ${clean}${into}${tail}`
+      : `- ${ymd(now)} ${time}${into} · ${clean}${tail}`;
+    const dailyLine = inLog
+      ? `- ${time} ${QUICK_MARK} ${task ? `[[${task.basename}]] — ` : ""}${clean}${tail}`
+      : `- ${time}${task ? ` · [[${task.basename}]]` : ""} · ${clean}${tail}`;
+    try {
+      const top = s.newestFirst;
+      if (task && toTask) await this.edit(task, (c) => insertUnderHeading(c, heading, taskLine, top));
+      if (toDaily) await this.edit(daily, (c) => insertUnderHeading(c, heading, dailyLine, top));
+    } catch (e) {
+      console.error("Work OS Logger: jot", e);
+      new Notice("Could not write the note. Nothing was saved. Try again.", 10000);
+      return;
+    }
+    const taskName = task && toTask ? `"${task.basename}"` : "";
+    const where = taskName && toDaily ? `${taskName} and today’s note` : taskName || "today’s note";
+    this.noticeOpening(`📝 ${time} logged in ${where}${tags ? ` · ${tags}` : ""}.${r ? `
+▶ Still timing "${r.title}".` : ""}`, task && toTask ? task : daily, null, 6000);
+  }
+
+  // ---------- pause ----------
+
+  /** Menu → C: pause what is running (its time so far is logged), or continue the paused one. */
+  async pauseOrContinue(): Promise<void> {
+    await this.loadRunning();
+    const r = this.running;
+    if (r) return this.pause(r);
+    if (this.paused) return this.continuePaused();
+    new Notice("Nothing to pause. Start a timer first (Menu → S, T or R).");
+  }
+
+  private async pause(r: Timer): Promise<void> {
+    const at = Date.now();
+    const mins = Math.round((at - r.start) / 60000);
+    const park = async (logMins: number | null) => {
+      if (logMins === null) await this.setRunning(null);
+      else await this.stopTimer({ mins: logMins, at, quiet: true });
+      await this.setRunning(null, { ...r, start: at });
+      new Notice(`⏸ Paused: ${r.title}${logMins ? ` · ${fmtDur(logMins)} logged` : ""}.\nMenu → C (or the pause button) continues it.`, 8000);
+    };
+    if (mins > this.store.settings.capMins) {
+      new ForgotModal(this.app, r.title, mins, (picked) => void park(picked)).open();
+      return;
+    }
+    await park(toMins(at - r.start) || null);
+  }
+
+  async continuePaused(): Promise<void> {
+    const p = this.paused;
+    if (!p) return;
+    const f = this.file(p.path);
+    if (!f) {
+      await this.setRunning(this.running, null);
+      new Notice(`Could not find "${p.title}" any more, so the pause was cleared.`);
+      return;
+    }
+    if (!this.isDaily(f.path)) await this.openFile(f);
+    await this.startTimer(f, p.kind, { activity: p.activity, label: p.label, back: p.back ?? null });
   }
 
   async discard(): Promise<void> {
@@ -1105,7 +1960,7 @@ export default class WorkOSLogger extends Plugin {
     new Notice("Timer cleared. Nothing logged.");
   }
 
-  async stopTimer(opts: { note?: string; mins?: number; quiet?: boolean; at?: number } = {}): Promise<void> {
+  async stopTimer(opts: { note?: string; mins?: number; quiet?: boolean; at?: number; mark?: string } = {}): Promise<void> {
     const r = this.running;
     if (!r) return;
     const end = opts.at ?? Date.now();
@@ -1115,7 +1970,7 @@ export default class WorkOSLogger extends Plugin {
       if (!opts.quiet) new Notice("Less than 15 seconds. Nothing logged.");
       return;
     }
-    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet);
+    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "");
   }
 
   /** Menu → E: log the step that just ended, keep the clock going, ask what comes next. */
@@ -1123,12 +1978,12 @@ export default class WorkOSLogger extends Plugin {
     await this.loadRunning();
     const r = this.running;
     if (!r) {
-      const f = this.app.workspace.getActiveFile();
+      const f = this.pinnedFile() ?? this.app.workspace.getActiveFile();
       if (!f) {
         new Notice("No timer is running and no note is open. Open your task (Menu → R) or make one (Menu → T).", 9000);
         return;
       }
-      await this.startTimer(f, "work", { ask: true });
+      this.beginTask(f);
       return;
     }
     const endAt = Date.now();
@@ -1161,31 +2016,47 @@ export default class WorkOSLogger extends Plugin {
     return true;
   }
 
-  /** For when the timer was never started: pick how long, it is logged on the open note ending now. */
-  logForgotten(): void {
+  // ---------- the Log panel ----------
+
+  /** L, the bottom bar and the clock button: the same Session screen. While timing it edits and stops the timer. */
+  openQuickLog(): void {
+    if (this.running) {
+      new SessionModal(this.app, this.sessionState(null, true), (v) => void this.submitSession(v, true, null), () => void this.openMenu()).open();
+      return;
+    }
     const active = this.app.workspace.getActiveFile();
-    const choices = [15, 30, 45, 60, 90, 120, 180];
-    const where = active ? active.basename : "today's note (general work)";
-    new PickModal<number>(this.app, choices, (m) => fmtDur(m), `How long did you work on: ${where}?`, (mins) => {
-      void (async () => {
-        const file = active ?? (await this.ensureDaily(this.today()));
-        const kind = this.fm(file).type === "meeting" ? "meeting" : "work";
-        await this.logSession({ path: file.path, title: file.basename, start: Date.now() - mins * 60000, kind }, mins, "", false);
-      })();
-    }).open();
+    this.beginTask(this.pinnedFile() ?? (active && this.fm(active).type === "task" ? active : null));
+  }
+
+  /** A Time Log line was typed or corrected by hand: bring the note's totals in line (writes only if they differ). */
+  private async syncTotals(file: TFile): Promise<void> {
+    const fm = this.fm(file);
+    if (fm.type === "task") {
+      const spent = sumTimeLog(await this.app.vault.cachedRead(file), this.logHeadings());
+      if (Number(fm.actual_mins) !== spent) {
+        await this.app.fileManager.processFrontMatter(file, (m) => {
+          m.actual_mins = spent;
+        });
+      }
+    } else if (this.isDaily(file.path)) {
+      await this.stampDaily(file);
+    }
   }
 
   /** Keeps the day's totals as properties on the daily note, so Obsidian's own table views can show them. */
   private async stampDaily(daily: TFile): Promise<void> {
-    const st = parseDaily(await this.app.vault.read(daily), new Set(this.projects()));
-    await this.app.fileManager.processFrontMatter(daily, (m) => {
-      m.mins_logged = st.total;
-      m.sessions = st.sessions;
-    });
+    const st = parseDaily(await this.app.vault.read(daily), new Set(this.projects()), this.logHeadings());
+    const fm = this.fm(daily);
+    if (Number(fm.mins_logged) !== st.total || Number(fm.sessions) !== st.sessions) {
+      await this.app.fileManager.processFrontMatter(daily, (m) => {
+        m.mins_logged = st.total;
+        m.sessions = st.sessions;
+      });
+    }
     this.dayCache.delete(daily.path);
   }
 
-  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean): Promise<void> {
+  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean, mark = ""): Promise<void> {
     const start = new Date(r.start);
     const end = new Date(r.start + mins * 60000);
     const date = ymd(start);
@@ -1198,33 +2069,40 @@ export default class WorkOSLogger extends Plugin {
     const k = kindOf(r.activity ?? (r.kind === "meeting" ? "meeting" : "work"));
     const title = timedDaily ? (k.id === "interrupt" ? "Interruption" : "General work") : file ? file.basename : r.title;
     const what = [r.label ?? "", note].filter(Boolean).join(" — ");
-    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${what ? " " + what : ""}`;
+    const tail = mark ? ` ${mark}` : ""; // ✅ 🟡 😵: how the promised session went
+    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${what ? " " + what : ""}${tail}`;
     const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` · [[${project}]]` : ""}`;
-    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${what ? " — " + what : ""}`;
-    const taskPath = file && !timedDaily ? file.path : null;
-
+    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${what ? " — " + what : ""}${tail}`;
     const s = this.store;
+    // a session on a task note goes where "Log to" says; one on the daily note itself (general work, interruptions) always goes there
+    const isTask = !!file && !timedDaily;
+    const toTask = isTask && s.settings.logTo !== "daily";
+    const toDaily = !isTask || s.settings.logTo !== "task";
+    const taskPath = file && toTask ? file.path : null;
+
     const before = await this.loadDays();
     let dailyAt = this.dailyPath(date);
     try {
       if (file && taskPath) {
-        await this.edit(file, (c) => insertUnderHeading(c, TIME_LOG, taskLine));
-        const spent = sumTimeLog(await this.app.vault.read(file)); // always the total of the lines, so hand edits are respected
+        await this.edit(file, (c) => insertUnderHeading(c, this.logH(), taskLine, this.store.settings.newestFirst));
+        const spent = sumTimeLog(await this.app.vault.read(file), this.logHeadings()); // always the total of the lines, so hand edits are respected
         await this.app.fileManager.processFrontMatter(file, (m) => {
           m.actual_mins = spent;
           m.last_worked = date;
         });
       }
-      const daily = await this.ensureDaily(date);
-      dailyAt = daily.path;
-      await this.edit(daily, (c) => insertUnderHeading(c, TIME_LOG, dailyLine));
-      await this.stampDaily(daily);
+      if (toDaily) {
+        const daily = await this.ensureDaily(date);
+        dailyAt = daily.path;
+        await this.edit(daily, (c) => insertUnderHeading(c, this.logH(), dailyLine, this.store.settings.newestFirst));
+        await this.stampDaily(daily);
+      }
     } catch (e) {
       console.error("Work OS Logger: writing log", e);
       new Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 10000);
       return;
     }
-    s.lastLog = { date, mins, title, taskPath, taskLine, dailyPath: dailyAt, dailyLine };
+    s.lastLog = { date, mins, title, taskPath, taskLine, dailyPath: dailyAt, dailyLine: toDaily ? dailyLine : "" };
     await this.save();
     const days = await this.refreshAll();
     if (quiet) return;
@@ -1238,8 +2116,18 @@ export default class WorkOSLogger extends Plugin {
     const lvBefore = level(totalAll(before)).level;
     const lvNow = level(totalAll(days)).level;
     if (lvNow > lvBefore) lines.push(`⬆ Level ${lvNow}!`);
-    lines[0] = `✔ ${fmtDur(mins)} · ${k.emoji} ${what || k.label} · ${title}`;
-    lines.push(taskPath ? `Written at the bottom of "${title}" (Time Log) and in today's note.` : "Written in today's note (Time Log).");
+    lines[0] = `✔ ${fmtDur(mins)} · ${k.emoji} ${what || k.label} · ${title}${tail}`;
+    if (mark) {
+      const daily = this.file(dailyAt);
+      const c = daily ? countOutcomes(await this.app.vault.read(daily), this.logHeadings()) : {};
+      lines.push(`Promises today: ✅ ${c["✅"] ?? 0} · 🟡 ${c["🟡"] ?? 0} · 😵 ${c["😵"] ?? 0}`);
+      if (mark === "😵") lines.push("That's fine. Next time pick a shorter focus time, and park other thoughts with Menu → I.");
+    }
+    lines.push(
+      taskPath && toDaily ? `Written at the bottom of "${title}" (Time Log) and in today's note.`
+        : taskPath ? `Written at the bottom of "${title}" only (Log to: task note only).`
+          : isTask ? "Written in today's note only (Log to: daily note only)." : "Written in today's note (Time Log).",
+    );
     if (file && taskPath) this.noticeOpening(lines.join("\n"), file, taskLine);
     else this.noticeOpening(lines.join("\n"), await this.ensureDaily(date), dailyLine);
   }
@@ -1253,12 +2141,12 @@ export default class WorkOSLogger extends Plugin {
     const task = l.taskPath ? this.file(l.taskPath) : null;
     if (task) {
       await this.edit(task, (c) => removeExactLine(c, l.taskLine, true));
-      const spent = sumTimeLog(await this.app.vault.read(task));
+      const spent = sumTimeLog(await this.app.vault.read(task), this.logHeadings());
       await this.app.fileManager.processFrontMatter(task, (m) => {
         m.actual_mins = spent;
       });
     }
-    const daily = this.file(l.dailyPath);
+    const daily = l.dailyLine ? this.file(l.dailyPath) : null;
     if (daily) {
       await this.edit(daily, (c) => removeExactLine(c, l.dailyLine, true));
       await this.stampDaily(daily);
@@ -1269,26 +2157,149 @@ export default class WorkOSLogger extends Plugin {
     new Notice(`↩ Removed: ${fmtDur(l.mins)} on ${l.title}`);
   }
 
+  // ---------- pinned task and where to log ----------
+
+  /** The pinned task's note, if it still exists. */
+  private pinnedFile(): TFile | null {
+    return this.pin ? this.file(this.pin.path) : null;
+  }
+
+  private prioEmoji(f: TFile): string {
+    const p = PRIORITIES.find((x) => x.id === parsePriority(this.fm(f).priority));
+    return p ? `${p.emoji} ` : "";
+  }
+
+  /** Menu → Q: priority, then date, for the timed, pinned or open task (or one picked from the list). */
+  setDatePriority(): void {
+    const isTask = (f: TFile | null): f is TFile => !!f && this.fm(f).type === "task";
+    const timed = this.running ? this.file(this.running.path) : null;
+    const pick = [timed, this.pinnedFile(), this.app.workspace.getActiveFile()].find(isTask);
+    if (pick) {
+      this.askDatePriority(pick);
+      return;
+    }
+    const tasks = this.openTasks();
+    if (tasks.length === 0) {
+      new Notice("No open task notes. Menu → T makes one.");
+      return;
+    }
+    new PickModal<TFile>(this.app, tasks, (f) => `${this.prioEmoji(f)}${f.basename}`, "Set date & priority for which task?", (f) => this.askDatePriority(f)).open();
+  }
+
+  askDatePriority(file: TFile): void {
+    const fm = this.fm(file);
+    const curP = parsePriority(fm.priority);
+    const curD = fm.due ? String(fm.due).slice(0, 10) : "";
+    type P = { label: string; value: PriorityId | null | "keep" };
+    const prios: P[] = [
+      ...PRIORITIES.map((p) => ({ label: `${p.emoji} ${p.label}${curP === p.id ? " (now)" : ""}`, value: p.id })),
+      { label: "No priority", value: null },
+      { label: `Keep as is${curP ? ` (${curP})` : ""}`, value: "keep" },
+    ];
+    new PickModal<P>(this.app, prios, (x) => x.label, `"${file.basename}": priority?`, (p) => {
+      const today = this.today();
+      type D = { label: string; value: string | null | "keep" | "type" };
+      const dates: D[] = [
+        { label: `Today (${today})`, value: today },
+        { label: `Tomorrow (${addDays(today, 1)})`, value: addDays(today, 1) },
+        { label: `Friday (${nextWeekday(today, 5)})`, value: nextWeekday(today, 5) },
+        { label: `Next Monday (${nextWeekday(addDays(today, 1), 1)})`, value: nextWeekday(addDays(today, 1), 1) },
+        { label: `In a week (${addDays(today, 7)})`, value: addDays(today, 7) },
+        { label: "Type a date…", value: "type" },
+        { label: "No date", value: null },
+        { label: `Keep as is${curD ? ` (${curD})` : ""}`, value: "keep" },
+      ];
+      new PickModal<D>(this.app, dates, (x) => x.label, `"${file.basename}": date?`, (d) => {
+        if (d.value !== "type") {
+          void this.writeDatePriority(file, p.value, d.value);
+          return;
+        }
+        new PromptModal(this.app, "Date: 2026-12-01, today, tomorrow or +3 (days from today)", (raw) => {
+          const date = parseDateInput(raw, today);
+          if (date) void this.writeDatePriority(file, p.value, date);
+          else new Notice(`"${raw}" is not a date I understand. Nothing was changed.`);
+        }).open();
+      }).open();
+    }).open();
+  }
+
+  private async writeDatePriority(file: TFile, priority: PriorityId | null | "keep", due: string | null | "keep"): Promise<void> {
+    await this.app.fileManager.processFrontMatter(file, (m) => {
+      if (priority !== "keep") m.priority = priority ?? "";
+      if (due !== "keep") m.due = due ?? "";
+    });
+    const p = PRIORITIES.find((x) => x.id === priority);
+    const parts = [priority === "keep" ? "" : p ? `${p.emoji} ${p.label}` : "no priority", due === "keep" ? "" : due ? `📅 ${due}` : "no date"].filter(Boolean);
+    new Notice(`${file.basename}: ${parts.join(" · ") || "unchanged"}`);
+    this.scheduleListRefresh();
+  }
+
   // ---------- tasks ----------
 
+  /** Menu → T: one small screen. The "Add to" note and the task-note choice are remembered until changed. */
   newTask(): void {
-    new PromptModal(this.app, "New task (start with a verb)", (raw) => {
-      const name = safeName(raw);
-      if (!name) return;
-      const active = this.app.workspace.getActiveFile();
-      const here = active ? this.projectOf(active) : null;
-      if (here && this.projects().includes(here)) {
-        void this.createTask(name, here, { ask: true });
-        return;
+    const s = this.store.settings;
+    const dest = s.addTo ? this.file(s.addTo) : null;
+    new AddTaskModal(
+      this.app,
+      { addTo: dest?.path ?? "", addToLabel: dest?.basename ?? "", makeNote: s.makeTaskNote, running: !!this.running },
+      (v) => void this.addTask(v),
+      (q) => this.taskSuggestions(q),
+    ).open();
+  }
+
+  /** Where a checkbox goes inside the chosen note: under "Next (this week)" or "Tasks" if it has one, else a new "## Tasks" at the end. */
+  private listHeading(content: string): string {
+    const lines = content.split("\n").map((l) => l.trim());
+    return ["## Next (this week)", "## Tasks"].find((h) => lines.includes(h)) ?? "## Tasks";
+  }
+
+  /**
+   * Adds the task as a checkbox to the chosen note (any note, any folder). With "task note", also makes a note from the
+   * Task Note template next to it (Tasks list → Task Notes folder, project home → the project's Tasks folder, any other
+   * note → the same folder) and the checkbox links to it. Never stops a running timer by itself.
+   */
+  async addTask(v: AddTaskValues): Promise<void> {
+    const s = this.store.settings;
+    s.addTo = v.addTo;
+    s.makeTaskNote = v.makeNote;
+    await this.save();
+    const name = safeName(v.name).slice(0, 120);
+    if (!name) return;
+    const list = (v.addTo ? this.file(v.addTo) : null) ?? this.file(F.tasksFile) ?? (await this.createNote(F.tasksFile, STARTER.tasksFile));
+    const project = this.projectOf(list);
+    const projectHome = project ? `${pre(F.projects)}${project}/${project}.md` : "";
+
+    let taskFile: TFile | null = null;
+    let box = `- [ ] ${name}`;
+    if (v.makeNote) {
+      const parent = list.parent && !list.parent.isRoot() ? list.parent.path : "";
+      const folder = list.path === F.tasksFile ? F.looseTasks : list.path === projectHome ? `${pre(F.projects)}${project}/Tasks` : parent;
+      let title = name;
+      // two notes with the same name would make [[links]] ambiguous: add where it belongs to the name
+      if (!this.file(inFolder(folder, `${title}.md`)) && this.app.vault.getMarkdownFiles().some((f) => f.basename === title)) {
+        title = `${name} (${project ?? list.basename})`;
       }
-      this.pickProject("Which project?", [NONE], (p) => void this.createTask(name, p === NONE ? null : p, { ask: true }));
-    }).open();
+      taskFile = await this.createNote(inFolder(folder, `${title}.md`), fill(await this.tpl("Task Note"), { title, date: this.today(), project: project ?? NONE, asked: "" }));
+      box = `- [ ] [[${title}]]`;
+    }
+    await this.edit(list, (c) => (c.includes(box) ? c : insertUnderHeading(c, this.listHeading(c), box)));
+    this.scheduleListRefresh();
+
+    if (v.start) {
+      await this.loadRunning();
+      const back = this.running ? backOf(this.running) : null;
+      if (taskFile) await this.openFile(taskFile);
+      this.beginTask(taskFile ?? list, { back, text: taskFile ? "" : name });
+      return;
+    }
+    this.noticeOpening(`📝 Added to "${list.basename}": ${name}${this.running ? `\n▶ Still timing "${this.running.title}".` : ""}`, taskFile ?? list, taskFile ? null : box, 7000);
   }
 
   async createTask(rawName: string, project: string | null, opts: TaskOpts = {}): Promise<TFile> {
     const { start = true, open = true, asked = "" } = opts;
     const date = this.today();
-    const folder = project ? `${F.projects}/${project}/Tasks` : F.looseTasks;
+    const folder = project ? `${pre(F.projects)}${project}/Tasks` : F.looseTasks;
     let name = rawName;
     // Two notes with the same name would make [[links]] ambiguous: add the project to the name.
     if (!this.file(`${folder}/${name}.md`) && this.app.vault.getMarkdownFiles().some((f) => f.basename === name)) {
@@ -1299,13 +2310,13 @@ export default class WorkOSLogger extends Plugin {
     const file = await this.createNote(path, fill(await this.tpl("Task Note"), { title: name, date, project: project ?? NONE, asked }));
     if (isNew) {
       const box = `- [ ] [[${name}]]`;
-      const home = project ? this.file(`${F.projects}/${project}/${project}.md`) : null;
+      const home = project ? this.file(`${pre(F.projects)}${project}/${project}.md`) : null;
       const list = home ?? this.file(F.tasksFile);
       if (list) await this.edit(list, (c) => insertUnderHeading(c, home ? "## Tasks" : "## Next (this week)", box));
     }
     if (open) await this.openFile(file);
-    if (start) await this.startTimer(file, "work", { ask: opts.ask ?? false });
-    else new Notice(`Task saved for later: ${name}`);
+    if (start) this.beginTask(file, { back: opts.back ?? null });
+    else this.noticeOpening(`📝 Task added for later: ${name}${this.running ? `\nStill timing "${this.running.title}".` : ""}`, file, null, 7000);
     return file;
   }
 
@@ -1325,12 +2336,13 @@ export default class WorkOSLogger extends Plugin {
     }
     const label = (f: TFile) => {
       const spent = Number(this.fm(f).actual_mins) || 0;
-      return `${f.basename} · ${this.projectOf(f) ?? NONE}${spent ? ` · ${fmtDur(spent)} so far` : ""}`;
+      const due = this.fm(f).due ? ` · 📅 ${String(this.fm(f).due).slice(0, 10)}` : "";
+      return `${this.prioEmoji(f)}${f.basename} · ${this.projectOf(f) ?? NONE}${due}${spent ? ` · ${fmtDur(spent)} so far` : ""}`;
     };
     new PickModal<TFile>(this.app, tasks, label, "Resume which task?", (f) => {
       void (async () => {
         await this.openFile(f);
-        await this.startTimer(f, "work", { ask: true });
+        this.beginTask(f);
       })();
     }).open();
   }
@@ -1346,17 +2358,23 @@ export default class WorkOSLogger extends Plugin {
 
   async finishTaskFile(file: TFile): Promise<void> {
     if (this.running?.path === file.path) await this.stopTimer({ quiet: true });
+    if (this.pin?.path === file.path) {
+      await this.setRunning(this.running, this.paused, null);
+      new Notice(`📌 Pin cleared: "${file.basename}" is finished.`);
+    }
     const date = this.today();
     await this.app.fileManager.processFrontMatter(file, (m) => {
       m.status = "done";
       m.done = date;
     });
     const name = file.basename;
-    const project = this.projectOf(file);
+    // the task can have been added to any note: tick its box wherever it is
+    const box = `- [ ] [[${name}]]`;
     const re = new RegExp(`^(\\s*)- \\[ \\] \\[\\[${escapeRe(name)}\\]\\].*$`, "m");
-    for (const p of [project ? `${F.projects}/${project}/${project}.md` : "", F.tasksFile]) {
-      const list = p ? this.file(p) : null;
-      if (list) await this.edit(list, (c) => c.replace(re, `$1- [x] [[${name}]] ✅ ${date}`));
+    for (const list of this.app.vault.getMarkdownFiles()) {
+      if (list.path === file.path || list.path.startsWith(F.templates + "/")) continue;
+      if (!(await this.app.vault.cachedRead(list)).includes(box)) continue;
+      await this.edit(list, (c) => c.replace(re, `$1- [x] [[${name}]] ✅ ${date}`));
     }
     const days = await this.refreshAll();
     const ws = weekStart(date);
@@ -1380,7 +2398,7 @@ export default class WorkOSLogger extends Plugin {
     if (!series) return;
     const date = this.today();
     const title = `${date} ${series}`;
-    const path = `${F.meetings}/${title}.md`;
+    const path = `${pre(F.meetings)}${title}.md`;
     let previous = "none (first one)";
     let carryover = "- none";
     const folder = this.app.vault.getAbstractFileByPath(F.meetings);
@@ -1407,7 +2425,7 @@ export default class WorkOSLogger extends Plugin {
 
   async createProject(name: string): Promise<void> {
     if (!name) return;
-    const base = `${F.projects}/${name}`;
+    const base = `${pre(F.projects)}${name}`;
     const vars = { title: name, project: name, date: this.today() };
     await this.ensureFolder(`${base}/Tasks`);
     const home = await this.createNote(`${base}/${name}.md`, fill(await this.tpl("Project"), vars));
@@ -1463,7 +2481,7 @@ export default class WorkOSLogger extends Plugin {
   }
 
   async appendInfo(project: string, text: string, quiet = false, source = "", task: TFile | null = null): Promise<void> {
-    const path = `${F.projects}/${project}/${project} - Info & Messages.md`;
+    const path = `${pre(F.projects)}${project}/${project} - Info & Messages.md`;
     const file = await this.createNote(path, fill(await this.tpl("Project Info & Messages"), { project, title: project, date: this.today() }));
     const quoted = text.split("\n").map((l) => `> ${l}`).join("\n");
     const when = this.stamp();
@@ -1516,7 +2534,7 @@ export default class WorkOSLogger extends Plugin {
   async weeklyReport(): Promise<void> {
     const ws = weekStart(this.today());
     const label = isoWeekLabel(ws);
-    const path = `${F.weekly}/${label}.md`;
+    const path = `${pre(F.weekly)}${label}.md`;
     const file = await this.createNote(path, fill(await this.tpl("Weekly Review"), { date: ws, title: label, "monday:YYYY-MM-DD": ws }));
     const block = buildWeekBlock(await this.loadDays(), ws);
     await this.edit(file, (c) => replaceAutoBlock(c, "week", block));
@@ -1525,39 +2543,207 @@ export default class WorkOSLogger extends Plugin {
   }
 }
 
+/** Type-ahead for folder boxes in the settings. */
+class FolderSuggest extends AbstractInputSuggest<TFolder> {
+  constructor(app: App, private input: HTMLInputElement) {
+    super(app, input);
+  }
+  protected getSuggestions(query: string): TFolder[] {
+    const q = query.toLowerCase();
+    return this.app.vault
+      .getAllLoadedFiles()
+      .filter((f): f is TFolder => f instanceof TFolder && !f.isRoot() && f.path.toLowerCase().includes(q))
+      .slice(0, 50);
+  }
+  renderSuggestion(folder: TFolder, el: HTMLElement): void {
+    el.setText(folder.path);
+  }
+  selectSuggestion(folder: TFolder): void {
+    this.setValue(folder.path);
+    this.input.dispatchEvent(new Event("input"));
+    this.close();
+  }
+}
+
+/** Type-ahead for note boxes in the settings (the daily template). */
+class NoteSuggest extends AbstractInputSuggest<TFile> {
+  constructor(app: App, private input: HTMLInputElement) {
+    super(app, input);
+  }
+  protected getSuggestions(query: string): TFile[] {
+    const q = query.toLowerCase();
+    return this.app.vault.getMarkdownFiles().filter((f) => f.path.toLowerCase().includes(q)).slice(0, 50);
+  }
+  renderSuggestion(file: TFile, el: HTMLElement): void {
+    el.setText(file.path.replace(/\.md$/, ""));
+  }
+  selectSuggestion(file: TFile): void {
+    this.setValue(file.path.replace(/\.md$/, ""));
+    this.input.dispatchEvent(new Event("input"));
+    this.close();
+  }
+}
+
+type FolderKey = keyof Folders;
+
 class LoggerSettings extends PluginSettingTab {
   constructor(app: App, private plugin: WorkOSLogger) {
     super(app, plugin);
   }
+
   display(): void {
     const { containerEl } = this;
     const s = this.plugin.store.settings;
     containerEl.empty();
+    const changed = async (refresh = true) => {
+      await this.plugin.save();
+      if (refresh) this.plugin.scheduleApply();
+    };
+
+    // ----- start here -----
+    new Setting(containerEl)
+      .setName("Use Work OS in this vault")
+      .setDesc("Detect reads your Daily notes / Periodic Notes / Templates settings. Set up makes the folders and the few notes Work OS needs (nothing existing is changed).")
+      .addButton((b) =>
+        b.setButtonText("Detect from this vault").onClick(async () => {
+          const found = await this.plugin.detectFromVault();
+          new Notice(found ? `Found: ${found}` : "Nothing to detect. Fill in the folders below.", 8000);
+          this.display();
+        }),
+      )
+      .addButton((b) => b.setButtonText("Set up this vault").setCta().onClick(() => void this.plugin.setUpVault()));
+
+    // ----- daily notes -----
+    new Setting(containerEl).setName("Daily notes").setHeading();
+    this.folder(containerEl, "Daily notes folder", "Where one note per day lives.", "daily", changed);
+    const preview = (): string => `Today's note: ${this.plugin.todayPathPreview()}`;
+    const fmt = new Setting(containerEl)
+      .setName("Daily note name")
+      .setDesc(preview())
+      .addText((t) =>
+        t.setPlaceholder("YYYY-MM-DD").setValue(s.dailyFormat).onChange(async (v) => {
+          s.dailyFormat = v.trim() || "YYYY-MM-DD";
+          fmt.setDesc(preview());
+          await changed();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Daily note template")
+      .setDesc('Leave empty to use "Daily" in the templates folder.')
+      .addText((t) => {
+        new NoteSuggest(this.app, t.inputEl);
+        t.setPlaceholder("90 Templates/Daily").setValue(s.dailyTemplate).onChange(async (v) => {
+          s.dailyTemplate = v.trim();
+          await changed(false);
+        });
+      });
+
+    // ----- logs -----
+    new Setting(containerEl).setName("Logs").setHeading();
+    new Setting(containerEl)
+      .setName("Time log heading")
+      .setDesc("Time lines are written under this heading in task and daily notes. Any level: ## Time Log, ### ⏱ Log. Lines under the old ## Time Log still count.")
+      .addText((t) =>
+        t.setPlaceholder(TIME_LOG).setValue(s.logHeading).onChange(async (v) => {
+          s.logHeading = v;
+          await changed();
+        }),
+      );
+    new Setting(containerEl)
+      .setName(`${QUICK_LOG} (Ctrl+Shift+J) writes under`)
+      .setDesc(`Time log (default): one timeline per day, with ${QUICK_MARK} lines between the timed sessions. They are never counted as time.`)
+      .addDropdown((d) => {
+        d.addOption("log", "The time log heading");
+        d.addOption("notes", "The notes heading");
+        d.setValue(s.quickUnder).onChange(async (v) => {
+          s.quickUnder = v === "notes" ? "notes" : "log";
+          await changed(false);
+        });
+      });
+    new Setting(containerEl)
+      .setName("Notes heading")
+      .setDesc(`Used by ${QUICK_LOG} when it is set to write under the notes heading.`)
+      .addText((t) =>
+        t.setPlaceholder(JOTS).setValue(s.notesHeading).onChange(async (v) => {
+          s.notesHeading = v;
+          await changed(false);
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Newest at the top")
+      .setDesc("Off: new lines go at the bottom of the section. On: right under the heading.")
+      .addToggle((t) =>
+        t.setValue(s.newestFirst).onChange(async (v) => {
+          s.newestFirst = v;
+          await changed(false);
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Write to")
+      .setDesc("For work on a task. Also on the Start screen. Work with no task always goes to the daily note.")
+      .addDropdown((d) => {
+        for (const o of LOG_TO) d.addOption(o.id, o.label);
+        d.setValue(s.logTo).onChange(async (v) => {
+          const pick = LOG_TO.find((o) => o.id === v);
+          if (!pick) return;
+          s.logTo = pick.id;
+          await changed(false);
+        });
+      });
+
+    // ----- folders -----
+    new Setting(containerEl).setName("Folders").setHeading();
+    this.folder(containerEl, "Tasks folder", "Tasks.md, All Tasks.md, and task notes with no project (in Task Notes).", "tasks", changed);
+    this.folder(containerEl, "Projects folder", "One folder per project.", "projects", changed);
+    this.folder(containerEl, "Templates folder", "Daily, Task Note, Meeting, Project… Built-in ones are used when a template is missing.", "templates", changed);
+    this.folder(containerEl, "Work OS notes folder", "Home (scoreboard), Now (the running timer) and File History.", "system", changed);
+    this.folder(containerEl, "Inbox folder", "Inbox.md, and notes waiting to be sorted.", "inbox", changed);
+    this.folder(containerEl, "Weekly notes folder", "Where the weekly report (2026-W47) is written.", "weekly", changed);
+    this.folder(containerEl, "Meetings folder", "", "meetings", changed);
+    this.folder(containerEl, "Archive folder", "", "archive", changed);
+    containerEl.createEl("p", { cls: "setting-item-description", text: "Changing a folder does not move notes that are already there." });
+
+    // ----- goals -----
+    new Setting(containerEl).setName("Goals").setHeading();
     const num = (name: string, desc: string, get: () => number, set: (n: number) => void) =>
-      new Setting(containerEl).setName(name).setDesc(desc).addText((t) =>
+      new Setting(containerEl).setName(name).setDesc(desc).addText((t) => {
+        t.inputEl.type = "number";
+        t.inputEl.min = "1";
         t.setValue(String(get())).onChange(async (v) => {
           const n = parseInt(v, 10);
           if (!isNaN(n) && n > 0) {
             set(n);
-            await this.plugin.save();
-            await this.plugin.refreshAll();
+            await changed();
           }
-        }),
-      );
+        });
+      });
     num("Daily goal (minutes)", "Logged minutes that fill the daily bar.", () => s.dailyGoalMins, (n) => (s.dailyGoalMins = n));
-    num("Forgotten-timer check (minutes)", "If one session is longer than this, you are asked what to log.", () => s.capMins, (n) => (s.capMins = n));
+    num("Forgotten-timer check (minutes)", "If one session is longer than this, you are asked what to keep.", () => s.capMins, (n) => (s.capMins = n));
     new Setting(containerEl).setName("Weekends do not break the streak").addToggle((t) =>
       t.setValue(s.skipWeekends).onChange(async (v) => {
         s.skipWeekends = v;
-        await this.plugin.save();
-        await this.plugin.refreshAll();
+        await changed();
       }),
     );
     new Setting(containerEl).setName("Recurring meetings").setDesc("One name per line. These appear when you start a meeting.").addTextArea((t) =>
       t.setValue(s.meetingSeries.join("\n")).onChange(async (v) => {
         s.meetingSeries = v.split("\n").map((x) => safeName(x)).filter(Boolean);
-        await this.plugin.save();
+        await changed(false);
       }),
     );
+  }
+
+  private folder(el: HTMLElement, name: string, desc: string, key: FolderKey, changed: () => Promise<void>): void {
+    const s = this.plugin.store.settings;
+    new Setting(el)
+      .setName(name)
+      .setDesc(desc)
+      .addText((t) => {
+        new FolderSuggest(this.app, t.inputEl);
+        t.setPlaceholder(DEFAULT_FOLDERS[key] || "(vault root)").setValue(s.folders[key]).onChange(async (v) => {
+          s.folders[key] = cleanFolder(v);
+          await changed();
+        });
+      });
   }
 }

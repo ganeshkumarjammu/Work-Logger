@@ -16,8 +16,7 @@ sessions: 0
 
 ## Time Log
 
-## Notes
-- 
+## Notes as I go
 
 ## Status update
 %% status:start %%
@@ -26,7 +25,8 @@ sessions: 0
 **Next:** 
 
 ## Shutdown
-- [ ] Status sent (Menu → U copies it)
-- [ ] Inbox cleared (Menu → P)
+- [ ] What pulled me away today? → 
+- [ ] Status sent (☰ More → U copies it)
+- [ ] Inbox cleared (☰ More → P)
 - [ ] Trackers updated
 - [ ] Tomorrow's One Thing chosen

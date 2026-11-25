@@ -1,8 +1,8 @@
 {
   "id": "work-os-logger",
   "name": "Work OS Logger",
-  "version": "3.7.0",
-  "minAppVersion": "1.4.4",
+  "version": "4.10.0",
+  "minAppVersion": "1.4.10",
   "description": "One menu for timing, tasks, Inbox, meetings and reports. All numbers are rebuilt from the notes, so the vault syncs cleanly between devices.",
   "author": "Work OS",
   "isDesktopOnly": false

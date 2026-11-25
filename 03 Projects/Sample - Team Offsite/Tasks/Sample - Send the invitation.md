@@ -2,13 +2,14 @@
 type: task
 status: doing
 sample: true
-project: "Sample - Team Offsite"
+project: Sample - Team Offsite
 requested_by: Team lead
 created: 2026-01-06
-due: 2026-01-12
+due: 2026-11-25
 est_mins: 30
 actual_mins: 25
 last_worked: 2026-01-06
+priority: medium
 ---
 # Sample - Send the invitation
 

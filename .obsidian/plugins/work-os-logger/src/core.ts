@@ -125,14 +125,47 @@ export function bar(value: number, max: number, width: number, full = "▰", emp
 
 const HEADING = /^#{1,6}\s/;
 
-/** Adds `line` at the end of the section under `heading`; creates the section if missing. */
-export function insertUnderHeading(content: string, heading: string, line: string): string {
+/** The heading every log was written under before it could be changed; still read so old logs keep counting. */
+export const DEFAULT_LOG_HEADING = "## Time Log";
+
+/** "Time Log" -> "## Time Log"; "###   Log " -> "### Log". A heading must start with 1-6 #. */
+export function asHeading(s: string, fallback: string): string {
+  const t = s.trim().replace(/\s+/g, " ");
+  if (!t) return fallback;
+  return /^#{1,6} \S/.test(t) ? t : `## ${t.replace(/^#+\s*/, "")}`;
+}
+
+/** Every line that sits under any of the given headings (up to the next heading of any level). */
+export function sectionLines(content: string, headings: string[]): string[] {
+  const want = new Set(headings.map((x) => x.trim()));
+  const out: string[] = [];
+  let inside = false;
+  for (const l of content.split("\n")) {
+    if (HEADING.test(l)) {
+      inside = want.has(l.trim());
+      continue;
+    }
+    if (inside) out.push(l);
+  }
+  return out;
+}
+
+/**
+ * Adds `line` to the section under `heading`: at the end, or right under the heading with `atTop` (newest first).
+ * Creates the section at the end of the note if it is missing.
+ */
+export function insertUnderHeading(content: string, heading: string, line: string, atTop = false): string {
   const h = heading.trim();
   const lines = content.split("\n");
   const i = lines.findIndex((l) => l.trim() === h);
   if (i === -1) {
     const base = content.replace(/\s+$/, "");
     return (base ? base + "\n\n" : "") + h + "\n" + line + "\n";
+  }
+  if (atTop) {
+    if (lines[i + 1] !== undefined && /^-\s*$/.test(lines[i + 1].trim())) lines.splice(i + 1, 1); // drop an empty "- " placeholder
+    lines.splice(i + 1, 0, line);
+    return lines.join("\n");
   }
   let end = lines.length;
   for (let j = i + 1; j < lines.length; j++) {
@@ -301,15 +334,11 @@ export function stripStamp(text: string): string {
   return text.replace(/\s*\(\d\d-\d\d \d\d:\d\d\)\s*$/, "").trim();
 }
 
-/** Reads the "## Time Log" lines of a daily note. The notes are the single source of truth, so any sync method works. */
-export function parseDaily(content: string, projects: Set<string>): DayStat {
+/** Reads the time-log lines of a daily note. The notes are the single source of truth, so any sync method works. */
+export function parseDaily(content: string, projects: Set<string>, headings: string[] = [DEFAULT_LOG_HEADING]): DayStat {
   const day = emptyDay();
-  const lines = content.split("\n");
-  const start = lines.findIndex((l) => l.trim() === "## Time Log");
-  if (start === -1) return day;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (HEADING.test(lines[i])) break;
-    const m = /^\s*- \d\d:\d\d-\d\d:\d\d \[mins:: (\d+)\]\s*(.*)$/.exec(lines[i]);
+  for (const line of sectionLines(content, headings)) {
+    const m = /^\s*- \d\d:\d\d-\d\d:\d\d \[mins:: (\d+)\]\s*(.*)$/.exec(line);
     if (!m) continue;
     const mins = parseInt(m[1], 10);
     let rest = m[2].trim();
@@ -422,12 +451,27 @@ export interface Timer {
   activity?: string;
   label?: string;
   back?: Back | null;
+  /** Minutes promised for this session ("focus for 25 min"); 0 or missing = no limit. */
+  target?: number;
 }
 
-/** The running timer lives in a note so it follows you between devices. */
-export function buildNow(t: Timer | null): string {
+/** The task chosen once with Menu → G; start, jot and "log forgotten" use it until it is cleared. */
+export interface Pin {
+  path: string;
+  title: string;
+}
+
+/** The running timer, a paused one and the pinned task live in a note so they follow you between devices. */
+export function buildNow(t: Timer | null, paused: Timer | null = null, pin: Pin | null = null): string {
   const foot = "\n\n> Written by Work OS so the running timer follows you between laptop and phone. Do not edit by hand.\n";
-  if (!t) return `---\ntype: timer\n---\n# Now\n\nNothing is being timed.${foot}`;
+  const pausedFm = [
+    ...(paused ? [`timer_paused: ${JSON.stringify(JSON.stringify(paused))}`] : []),
+    ...(pin ? [`timer_pin: ${JSON.stringify(JSON.stringify(pin))}`] : []),
+  ];
+  const pausedLine =
+    (paused ? `\n\n⏸ Paused: [[${paused.title}]] since ${hhmm(new Date(paused.start))}. Menu → C continues it.` : "") +
+    (pin ? `\n\n📌 Pinned: [[${pin.title}]]. Start, jot and "log time I forgot" go here until you clear it (Menu → G).` : "");
+  if (!t) return ["---", "type: timer", ...pausedFm, "---"].join("\n") + `\n# Now\n\nNothing is being timed.${pausedLine}${foot}`;
   const k = kindOf(t.activity ?? (t.kind === "meeting" ? "meeting" : "work"));
   const fm = [
     "---", "type: timer",
@@ -436,9 +480,34 @@ export function buildNow(t: Timer | null): string {
     `timer_activity: ${k.id}`, `timer_label: ${JSON.stringify(t.label ?? "")}`,
   ];
   if (t.back) fm.push(`timer_back: ${JSON.stringify(JSON.stringify(t.back))}`);
+  if (t.target) fm.push(`timer_target: ${t.target}`);
+  fm.push(...pausedFm);
   fm.push("---", "# Now", "", `▶ ${k.emoji} ${t.label ? `${t.label} · ` : ""}[[${t.title}]] since ${hhmm(new Date(t.start))} (${ymd(new Date(t.start))}).`);
   if (t.back) fm.push("", `Paused for this: [[${t.back.title}]]. Stopping this timer offers to go back to it.`);
-  return fm.join("\n") + foot;
+  return fm.join("\n") + pausedLine + foot;
+}
+
+/** The paused timer written by buildNow, if any. Its `start` is the moment it was paused. */
+export function parsePaused(content: string): Timer | null {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(content);
+  const m = fm ? /^timer_paused: (.*)$/m.exec(fm[1]) : null;
+  if (!m) return null;
+  try {
+    const t = JSON.parse(String(JSON.parse(m[1].trim()))) as Partial<Timer>;
+    if (typeof t.path !== "string" || typeof t.title !== "string" || typeof t.start !== "number") return null;
+    return {
+      path: t.path,
+      title: t.title,
+      start: t.start,
+      kind: t.kind === "meeting" ? "meeting" : "work",
+      activity: typeof t.activity === "string" ? t.activity : undefined,
+      label: typeof t.label === "string" ? t.label : "",
+      back: t.back ?? null,
+      target: typeof t.target === "number" ? t.target : 0,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function parseNow(content: string): Timer | null {
@@ -461,21 +530,111 @@ export function parseNow(content: string): Timer | null {
     const label = rawLabel ? String(JSON.parse(rawLabel)) : "";
     const rawBack = get("timer_back");
     const back = rawBack ? (JSON.parse(String(JSON.parse(rawBack))) as Back) : null;
-    return { path, title, start, kind, activity, label, back };
+    const target = Number(get("timer_target")) || 0;
+    return { path, title, start, kind, activity, label, back, target };
   } catch {
     return null;
   }
 }
 
-/** Total of the [mins:: N] lines under "## Time Log" in one note. */
-export function sumTimeLog(content: string): number {
-  const lines = content.split("\n");
-  const start = lines.findIndex((l) => l.trim() === "## Time Log");
-  if (start === -1) return 0;
+export function parsePin(content: string): Pin | null {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(content);
+  const m = fm ? /^timer_pin: (.*)$/m.exec(fm[1]) : null;
+  if (!m) return null;
+  try {
+    const p = JSON.parse(String(JSON.parse(m[1].trim()))) as Partial<Pin>;
+    return typeof p.path === "string" && typeof p.title === "string" ? { path: p.path, title: p.title } : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- priority and dates ----------
+
+/** Task notes keep `priority: high|medium|low`; checkboxes use the Tasks-plugin marks ⏫ 🔼 🔽. */
+export const PRIORITIES = [
+  { id: "high", emoji: "🔴", label: "High", mark: "⏫" },
+  { id: "medium", emoji: "🟡", label: "Medium", mark: "🔼" },
+  { id: "low", emoji: "🟢", label: "Low", mark: "🔽" },
+] as const;
+export type PriorityId = (typeof PRIORITIES)[number]["id"];
+
+export function parsePriority(v: unknown): PriorityId | null {
+  const s = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return PRIORITIES.find((p) => p.id === s)?.id ?? null;
+}
+
+export function priorityOfText(s: string): PriorityId | null {
+  if (/⏫|🔺/.test(s)) return "high";
+  if (/🔼/.test(s)) return "medium";
+  if (/🔽/.test(s)) return "low";
+  return null;
+}
+
+/** 0 high … 3 none, for sorting. */
+export function priorityRank(p: PriorityId | null): number {
+  const i = PRIORITIES.findIndex((x) => x.id === p);
+  return i === -1 ? PRIORITIES.length : i;
+}
+
+/** "Book venue ⏫ 📅 2026-12-01" -> "Book venue" */
+export function stripTaskMarks(s: string): string {
+  return s.replace(/📅\s*\d{4}-\d\d-\d\d/g, "").replace(/⏫|🔺|🔼|🔽/g, "").replace(/\s+/g, " ").trim();
+}
+
+export type DateFilter = { mode: "all" } | { mode: "soon" } | { mode: "week" } | { mode: "on"; date: string };
+
+/** soon = overdue or due today; week = due by Sunday of this week (overdue included); on = due exactly that day. */
+export function matchesDate(due: string | null, f: DateFilter, today: string): boolean {
+  switch (f.mode) {
+    case "all":
+      return true;
+    case "soon":
+      return due !== null && due <= today;
+    case "week":
+      return due !== null && due <= addDays(weekStart(today), 6);
+    case "on":
+      return due === f.date;
+  }
+}
+
+/** Accepts 2026-12-01, "today", "tomorrow", "+3" (days from today). */
+export function parseDateInput(s: string, today: string): string | null {
+  const v = s.trim().toLowerCase();
+  if (/^\d{4}-\d\d-\d\d$/.test(v)) return v;
+  if (v === "today") return today;
+  if (v === "tomorrow") return addDays(today, 1);
+  const m = /^\+(\d{1,3})$/.exec(v);
+  return m ? addDays(today, parseInt(m[1], 10)) : null;
+}
+
+/** The next given weekday (1 = Monday … 5 = Friday); today counts if it is that day. */
+export function nextWeekday(today: string, day: number): string {
+  return addDays(today, (day - dow(today) + 7) % 7);
+}
+
+/** How a focus session ended, chosen with one tap at Stop. Written at the end of the log line. */
+export const OUTCOMES = [
+  { mark: "✅", label: "✅ I did what I said" },
+  { mark: "🟡", label: "🟡 Partly" },
+  { mark: "😵", label: "😵 I got distracted" },
+] as const;
+
+/** Counts a daily note's time-log lines that end with each outcome mark. */
+export function countOutcomes(dailyContent: string, headings: string[] = [DEFAULT_LOG_HEADING]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const line of sectionLines(dailyContent, headings)) {
+    if (!/\[mins:: \d+\]/.test(line)) continue;
+    for (const o of OUTCOMES) if (line.trimEnd().endsWith(o.mark)) out[o.mark] = (out[o.mark] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** Total of the [mins:: N] lines under the time-log heading(s) in one note. */
+export function sumTimeLog(content: string, headings: string[] = [DEFAULT_LOG_HEADING]): number {
   let total = 0;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (HEADING.test(lines[i])) break;
-    const m = /^\s*- .*\[mins:: (\d+)\]/.exec(lines[i]);
+  for (const line of sectionLines(content, headings)) {
+    const m = /^\s*- .*\[mins:: (\d+)\]/.exec(line);
     if (m) total += parseInt(m[1], 10);
   }
   return total;
@@ -533,3 +692,21 @@ export function dueOf(s: string): string | null {
   const m = /📅\s*(\d{4}-\d\d-\d\d)/.exec(s);
   return m ? m[1] : null;
 }
+
+/**
+ * "3:00 ate lunch" -> 15:00 (when it is already afternoon) + "ate lunch"; "3pm …", "15:00 …", "9.30 …" work too.
+ * No time at the start -> time null and the whole text back.
+ */
+export function leadingTime(text: string, now: Date): { time: string | null; rest: string } {
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\s*[-–·:]?\s+(.+)$/i.exec(text.trim());
+  if (!m || (m[2] === undefined && !m[3])) return { time: null, rest: text.trim() }; // a bare number ("2 calls") is not a time
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? "0");
+  const ampm = m[3]?.toLowerCase();
+  if (h > 23 || min > 59 || (ampm && (h < 1 || h > 12))) return { time: null, rest: text.trim() };
+  if (ampm === "pm" && h < 12) h += 12;
+  else if (ampm === "am" && h === 12) h = 0;
+  else if (!ampm && h >= 1 && h <= 11 && h + 12 <= now.getHours()) h += 12; // "3:00" said at 16:00 means 15:00
+  return { time: `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`, rest: m[4].trim() };
+}
+

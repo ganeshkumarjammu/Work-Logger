@@ -1,125 +1,95 @@
 # How To Use
 
-**Menu** means: press **Ctrl+Shift+M** on the laptop, or tap the **grid icon** on the phone. Then press or tap one letter.
-
-Want to see it filled in first? Open the sample tour from [[Home]] (it is removed with the samples).
-
-## Task or project?
-| | Task | Project |
+## Three keys
+| Key | Opens | Phone |
 |---|---|---|
-| What it is | One piece of work with one result | A goal that needs several tasks |
-| How long | Hours, or a few sittings | Days or weeks |
-| Example | "Book the venue" | "Team offsite" |
-| In the vault | One note, with its own timer and Time Log | A folder: home note, Info & Messages, Learning Notes, Explain It, and its tasks |
-| Make it with | Menu → **T** | Menu → **N** |
+| **Ctrl + Shift + K** | ⏱ **Task Timer**: start, stop or log time on a task | ⏱ button, or the bar at the bottom |
+| **Ctrl + Shift + J** | ✏️ **Quick Log**: log an action with its time (and tags) | ✏️ button |
+| **Ctrl + Shift + M** | **Work OS Menu**: then one letter (C, I, T, D, A …) | grid button |
 
-Even smaller things ("call the caterer") are just a checkbox `- [ ]` in any note. They still show up in [[All Tasks]].
+## ⏱ Task Timer: **Ctrl + Shift + K**
 
-## The letters you need
-| Key | When |
+### Start (5 seconds)
+1. **Ctrl + Shift + K**
+2. Type what you will do: *write the first 3 lines*
+3. **Enter** → the clock runs ▶
+
+Your last task is already picked. Change it in the **Task** box if you need to.
+
+### Stop
+1. **Ctrl + Shift + K**
+2. **Enter** → *Did you do it?*
+3. **Enter** = ✅ (or tap 🟡 Partly / 😵 Got distracted)
+
+### Log work that already happened
+1. **Ctrl + Shift + K**
+2. Type what you did, fill in **Start** and **End**
+3. **Enter** → saved ✔
+
+## ✏️ Quick Log: **Ctrl + Shift + J**
+For one action that needs no timer: *called Sam*, *sent the quote*, *ate lunch*.
+1. **Ctrl + Shift + J**
+2. Type `called Sam` (now) or `3:00 called Sam`
+3. Optional: pick a time in **At** (it wins over a typed time; ✕ = now) and add **Tags**: `call client` becomes `#call #client`
+4. **Enter** → `- 15:00 📝 called Sam #call #client` under **Time Log** in today's note
+
+It goes in the same **Time Log** as your timed work, so the day reads as one timeline. A 📝 line has no minutes, so it never changes your totals. Want it in a task too? Pick the **Task** and **Write to: Both**. Both choices stay until you change them. (Prefer a separate notes section? Settings → Work OS Logger → *Quick Log writes under*.)
+
+## The screen
+
+| Box | |
 |---|---|
-| **T** | You start new work. Type its name; pick the project |
-| **R** | You go back to a task you started before |
-| **E** | You move on to the next step |
-| **I** | Something interrupts you |
-| **S** | You stop or take a break |
-| **V** | You copied something worth keeping (message, email, AI answer) |
-| **D** | The task is finished |
-| **U** | End of day: copy your status |
-| **A** | See every task and checkbox in one list |
+| **Task** | **Any note** in your vault: type a few letters and pick it. Empty (or ✕) = no task, today's note only. It is remembered |
+| **What will you do?** | One short line. Required. Saying it first is what keeps you on it |
+| **Start** | Now. Change it if you started earlier |
+| **End** | Empty = start the clock. Filled = save a finished piece of work |
+| **Focus for** | 15m · 25m · 45m · 1h · No limit. You get a 🎯 when you reach it |
+| **Write to** | Both · Task note · Today's note. Only shown when a task is picked. Remembered |
 
-## Every time the timer starts, it asks what you are doing
-A box appears with buttons. **Tap one; you do not have to type.**
+While the clock runs, the same screen shows **⏹ Stop**. You can also fix the start time there and press *Save, keep going*.
 
-🔨 Doing the work · 📚 Learning / research · 💬 Messages and calls · 📅 Meeting · 🧭 Planning · 📋 Updates and admin
+**☰ More** (or **Ctrl + Shift + M** from anywhere) opens the Work OS Menu.
 
-If you like, type a few words first ("read the error logs"). Enter picks 🔨. Esc keeps 🔨. The clock already started when you pressed the key, so the box costs no time.
-
-Each button has its sign. The sign is written on every log line, and the scoreboard shows **This week by activity**, so you see where your time really goes.
-
-## Start and end times are never typed
-- **Start:** when you press T, R or S, or the moment you pressed E for the step before.
-- **End:** when you press E, S or I.
-- **Minutes:** worked out for you and written as `[mins:: 20]`. Under 15 seconds is not logged; anything longer counts as at least 1 minute.
-- **Forgot to start?** Open the task → Menu → **L** → tap how long.
-- **Wrong?** Menu → **Z** removes the last log. Older lines you can edit by hand; the totals follow the lines.
-- After every log, a message in the top-right corner says where it was written. **Click it** to jump there.
-
-## One task, start to finish (example)
-| Clock | You press | What happens |
-|---|---|---|
-| 14:00 | Menu → **T**, type `Prepare the agenda`, pick the project. Tap 📚, type `read last 3 agendas` | Task note opens. Timer runs. Status becomes `doing` |
-| 14:20 | Menu → **E**. Tap 🔨, type `draft the agenda` | First step logged. Next step timed from 14:20 |
-| 14:25 | Copy an AI answer → Menu → **V** → *AI answer* | Added to the task under **2 Gather** |
-| 14:30 | A colleague calls: Menu → **I** → *Deal with it now*, type `phone call` | The task step is logged and paused. The call is timed as ⚡ |
-| 14:40 | Menu → **S** → *Back to: Prepare the agenda* | Call logged. The task timer restarts with the same activity |
-| 15:10 | Menu → **S** | Last step logged. Timer off |
-| later | Fill **7 Explain it**. Menu → **D** | Task finished, ticked in the project |
-
-**Bottom of the task note:**
+## What gets written (all under ## Time Log)
+**Task note** (date and time):
 ```
-## Time Log
-- 2026-11-18 14:00-14:20 [mins:: 20] 📚 read last 3 agendas
-- 2026-11-18 14:20-14:30 [mins:: 10] 🔨 draft the agenda
-- 2026-11-18 14:40-15:10 [mins:: 30] 🔨 draft the agenda
+- 2026-11-25 14:00-14:25 [mins:: 25] 🔨 write the first 3 lines ✅
+- 2026-11-25 14:40 📝 called Sam #call
 ```
-**Today's note:**
+**Today's note** (time only):
 ```
-- 14:00-14:20 [mins:: 20] 📚 [[Prepare the agenda]] · [[Office Move]] — read last 3 agendas
-- 14:20-14:30 [mins:: 10] 🔨 [[Prepare the agenda]] · [[Office Move]] — draft the agenda
-- 14:30-14:40 [mins:: 10] ⚡ Interruption — phone call
-- 14:40-15:10 [mins:: 30] 🔨 [[Prepare the agenda]] · [[Office Move]] — draft the agenda
+- 14:00-14:25 [mins:: 25] 🔨 [[Report]] — write the first 3 lines ✅
+- 14:30-14:40 [mins:: 10] ⚡ Interruption — 📞 A call · Sam
+- 14:40 📝 [[Report]] — called Sam #call
 ```
-Each line: start-end · minutes · activity sign · what it was.
+Wrong time? Edit the line. The totals fix themselves.
 
-## When something interrupts you
-Menu → **I**, then pick:
-- **Note it for later**: type one line; it goes to the [[Inbox]]. Your timer keeps going.
-- **Deal with it now**: your task step is logged and paused. The interruption is timed as ⚡ (type what it is, or press Esc). When it is over, Menu → **S** and tap **Back to: your task**. Menu → **B** does the same.
+## Work OS Menu (Ctrl + Shift + M): the ones you'll use
+| Key | |
+|---|---|
+| **S** | ⏱ Task Timer (same as Ctrl+Shift+K) |
+| **J** | ✏️ Quick Log (same as Ctrl+Shift+J) |
+| **C** | ⏸ Pause / ▶ Continue |
+| **I** | ⚡ Something came up: a call, a message, a person, or a thought to park for later |
+| **T** | ➕ New task: type it, pick **Add to** (any note, remembered), Enter |
+| **D** | ✅ Task done |
+| **A** | 📋 See all tasks (by date and priority) |
 
-Interruptions are counted separately, so the scoreboard shows how much time they cost.
+The rest (undo, meeting, reports, date & priority…) is under **Sometimes** in the same menu.
 
-## Where each thing goes
-| You have... | Put it in... | How |
-|---|---|---|
-| Anything gathered for one task: messages, emails, notes, links | That task → **2 Gather** | Type or paste there, or copy → Menu → **V** with the task open |
-| An answer from ChatGPT, Claude or another AI | Same place, marked *AI answer* | Copy → Menu → **V** → AI answer. Check it before relying on it |
-| Information about the whole project | The project's **Info & Messages** | Open it (or the project's home note) → Menu → **V**, or paste under Log |
-| What was asked of you | Task → **1 Understand** | Type it in their words |
-| What you tried and what happened | Task → **4 Do** | One line per try |
-| What you understood | Task → **7 Explain it** | 5 short lines at the end |
-| A lesson for other work too | Project's **Learning Notes** | Fill an idea block |
-| Something unrelated | **Inbox** | Menu → **I** → note it for later |
+## Why this works
+Ideas from Charlie Munger's talk on human misjudgment, used *for* you:
+1. **Say it, then do it.** Writing what you'll do makes you want to keep your word.
+2. **Small goals.** 25 minutes is easy to start, and starting is the hard part.
+3. **Quick reward.** 🎯 and ✅ arrive right after the work, which builds the habit.
+4. **Don't break the chain.** Your 🔥 streak is something you won't want to lose.
+5. **Be honest.** ✅ 🟡 😵 shows what really happens.
+6. **Plan for failure.** Distractions get a parking place (**I** → *Remember it for later*).
+7. **Compare.** Home shows today against yesterday.
 
-## Daily, weekly, monthly, quarterly and yearly notes
-The vault comes with the **Periodic Notes** add-on switched on. All of these notes live together in one folder, `01 Journal`, with no subfolders. Their names keep them apart and in date order:
+**Distracted day?** Pick **15m** and something tiny. A small ✅ beats a big 😵.
 
-| Note | Name | Opens with |
-|---|---|---|
-| Day | `2026-11-19` | Menu → **O**, or Ctrl+P → "Open today's daily note" |
-| Week | `2026-W47` | Menu → **W** (fills in the week's numbers), or Ctrl+P → "Open this week's note" |
-| Month | `2026-11` | Ctrl+P → "Open this month's note" |
-| Quarter | `2026-Q4` | Ctrl+P → "Open this quarter's note" |
-| Year | `2026` | Ctrl+P → "Open this years's note" (spelled that way by the add-on) |
+---
+More situations: [[Situations]]. Not working? Settings → Community plugins → turn **Work OS Logger** off and on. The menu shows the version at the bottom: **4.10.0**.
 
-Each new one starts from its template in `90 Templates`. Ctrl+P also has "Open next weekly note", "Open previous daily note" and so on for each kind. Do not change the folder or name formats in Periodic Notes' settings: the timer looks for daily notes in `01 Journal` with names like `2026-11-19`.
-
-Have journal notes from an earlier version (in `01 Daily`, in `2026/11` subfolders, or in `04 Reviews/Weekly` and `Monthly`)? A message appears at start-up: click it, or Ctrl+P → "Work OS Logger: Move journal notes into 01 Journal". Links keep working.
-
-## Every new file is recorded
-When any new file appears in the vault, the add-on adds a line to [[File History]] (time, link, folder, type), and gives new notes a `created` date and a `type` at the top. [[Files.base|Files]] is a table of every note with those properties; click a column to sort.
-
-## All tasks in one place
-Menu → **A** (or [[Home]]): every open task note by project, and every unticked checkbox in every note. Tick there to tick it in its own note. Click the text to jump to it.
-
-## Status
-- **Task:** `todo` → `doing` (timer starts) → `done` (D). Waiting on someone: change it to `waiting` at the top of the note.
-- **Your day:** Menu → **U** copies it from today's Time Log.
-
-## Connecting similar notes
-- Type `[[` and pick a note to link it.
-- Use the same topic link in every note about one subject, for example `[[Planning]]`. Open that topic: the bottom lists every note that mentions it.
-- Learning Notes have a **Related** line for this.
-
-## Nothing shows up?
-If Home shows a grey box saying "the Work OS add-on is not running", turn it on: Settings → Community plugins → Work OS Logger. After copying in a new version, switch it off and on again, or restart Obsidian. The menu shows the add-on version at the bottom; it should say 3.7.0.
+**Change folders, the daily note name, or the heading logs go under:** Settings → Work OS Logger. Using it in another vault? Press **Detect from this vault**, then **Set up this vault**.

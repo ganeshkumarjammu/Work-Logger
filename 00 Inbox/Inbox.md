@@ -9,3 +9,4 @@ The one place for anything that lands on you while you are busy: a request, a th
 ## Items
 - Ask about the parking rules at the venue (sample)
 - Idea: make a checklist for future events (sample)
+- i got a call (11-25 01:18)
