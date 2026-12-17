@@ -8,7 +8,17 @@ import {
   scoreData, streak, stripStamp, sumTimeLog, parseCheckboxes, setCheckbox, plainText, dueOf, totalAll, weekStart, ymd,
   Pin, parsePin, PRIORITIES, PriorityId, parsePriority, priorityOfText, priorityRank, stripTaskMarks, DateFilter, matchesDate,
   parseDateInput, nextWeekday, addDays, OUTCOMES, countOutcomes, asHeading, DEFAULT_LOG_HEADING, leadingTime,
+  RUN_MARK, upsertRunningLine, removeRunningLines,
 } from "./core";
+import { CHECK_IN_CHOICES, FocusCheckModal, clock, focusMessage, tallyFocus, type FocusAnswer, type FocusTally } from "./focus";
+
+/** How the running-line sync treats a timer change. "keep" leaves the notes alone (the caller writes them). */
+type LineSync = "sync" | "keep";
+
+/** Fired on the workspace whenever the timer starts, stops or changes, so other plugins (Task Hub) can redraw. */
+export const TIMER_EVENT = "work-os:timer";
+
+const timerKey = (t: Timer): string => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0].join("|");
 import {
   AddTaskState, AddTaskValues, JotState, JotValues, MenuItem, SessionState, SessionValues, TaskGroup, TaskRow,
   renderActivity, renderAddTask, renderJot, renderMenu, renderScore, renderSession, renderTaskList,
@@ -171,6 +181,10 @@ interface Settings {
   quickUnder: QuickUnder;
   /** Template for new daily notes ("" = "Daily" in the templates folder). */
   dailyTemplate: string;
+  /** "Still focused?" every this many minutes while timing (0 = off). */
+  checkInMins: number;
+  /** Shows the "Working on" banner while a timer runs. */
+  focusBanner: boolean;
 }
 
 interface LastLog {
@@ -187,6 +201,8 @@ interface LastLog {
 interface Store {
   settings: Settings;
   lastLog: LastLog | null;
+  /** Focus check-ins: today's count, the run and the best run. */
+  focus: FocusTally | null;
 }
 
 interface TaskOpts {
@@ -225,6 +241,8 @@ const DEFAULTS: Settings = {
   jotTask: null,
   jotWriteTo: "both",
   quickUnder: "log",
+  checkInMins: 15,
+  focusBanner: true,
 };
 
 const FALLBACK: Record<string, string> = {
@@ -541,7 +559,13 @@ class MenuModal extends Modal {
 }
 
 export default class WorkOSLogger extends Plugin {
-  store: Store = { settings: { ...DEFAULTS }, lastLog: null };
+  store: Store = { settings: { ...DEFAULTS }, lastLog: null, focus: null };
+  /** When the next focus check-in is due, for the timer that started at `start`. */
+  private nextCheck: { start: number; at: number } | null = null;
+  private checkOpen = false;
+  private bannerEl: HTMLElement | null = null;
+  /** The banner was closed for this timer (by its start time); it comes back with the next timer. */
+  private bannerHiddenFor: number | null = null;
   running: Timer | null = null;
   /** A task set aside with Pause; Menu → C picks it up again. */
   paused: Timer | null = null;
@@ -560,6 +584,42 @@ export default class WorkOSLogger extends Plugin {
   private listTimer: number | null = null;
   private refreshTimer: number | null = null;
 
+  /**
+   * For other plugins in this vault (Task Hub). Local calls only: nothing here talks to the network.
+   * Everything still goes through the normal timer, so the notes stay the record.
+   */
+  readonly api = {
+    version: 1,
+    /** What is being timed now, or null. */
+    current: (): { path: string; title: string; label: string; start: number } | null => {
+      const r = this.running;
+      return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start } : null;
+    },
+    /** Times a task note; with path null, times today's note with the label (a checkbox task has no note of its own). */
+    start: async (path: string | null, label: string): Promise<void> => {
+      await this.loadRunning();
+      const task = path ? this.file(path) : null;
+      if (path && !task) {
+        new Notice("That task note is gone.");
+        return;
+      }
+      const file = task ?? (await this.ensureDaily(this.today()));
+      await this.startTimer(file, "work", { label });
+    },
+    /** Stops the timer, the same as Menu → S. */
+    stop: async (): Promise<void> => {
+      await this.loadRunning();
+      await this.requestStop(false);
+    },
+    /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). */
+    finish: async (path: string): Promise<boolean> => {
+      const f = this.file(path);
+      if (!f || this.fm(f).type !== "task") return false;
+      await this.finishTaskFile(f);
+      return true;
+    },
+  };
+
   async onload(): Promise<void> {
     const saved = (await this.loadData()) as Partial<Store> | null;
     if (saved) {
@@ -567,6 +627,7 @@ export default class WorkOSLogger extends Plugin {
       this.store = {
         settings: { ...DEFAULTS, ...s, folders: { ...DEFAULT_FOLDERS, ...(s.folders ?? {}) } },
         lastLog: saved.lastLog ?? null,
+        focus: saved.focus ?? null,
       };
     }
     applyFolders(this.store.settings.folders);
@@ -578,6 +639,10 @@ export default class WorkOSLogger extends Plugin {
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addEventListener("click", () => this.openQuickLog());
     this.registerInterval(window.setInterval(() => this.renderStatus(), 15000));
+    this.registerInterval(window.setInterval(() => this.focusTick(), 1000));
+    this.register(() => this.bannerEl?.remove());
+    this.addCommand({ id: "focus-check-in-every", name: "Focus: remind me to check in every…", callback: () => this.pickCheckIn() });
+    this.addCommand({ id: "focus-check-in-now", name: "Focus: check in now", callback: () => (this.running ? this.askFocus(this.running) : new Notice("No timer is running.")) });
 
     // Three preset hotkeys. Command ids never change, so keys set in Settings → Hotkeys keep working.
     this.addCommand({
@@ -1340,7 +1405,8 @@ export default class WorkOSLogger extends Plugin {
   }
 
   /** Writes the running timer; the paused one and the pin are kept unless new values are given. */
-  async setRunning(t: Timer | null, paused: Timer | null = this.paused, pin: Pin | null = this.pin): Promise<void> {
+  async setRunning(t: Timer | null, paused: Timer | null = this.paused, pin: Pin | null = this.pin, lines: LineSync = "sync"): Promise<void> {
+    const prev = this.running;
     this.running = t;
     this.paused = paused;
     this.pin = pin;
@@ -1349,7 +1415,185 @@ export default class WorkOSLogger extends Plugin {
     const f = this.file(F.now);
     if (f) await this.app.vault.process(f, () => text);
     else await this.createNote(F.now, text);
+    if (lines === "sync") await this.syncRunningLines(prev, t);
     this.scheduleRefresh(); // the "Now" box on Home
+    this.app.workspace.trigger(TIMER_EVENT);
+  }
+
+  // ---------- the running line: a session is in the note from the moment it starts ----------
+
+  /** Where a running timer's line goes and what it says. Same places and wording as the finished line will have. */
+  private runningLines(t: Timer): { task: TFile | null; taskLine: string; date: string; dailyLine: string; toDaily: boolean } {
+    const start = new Date(t.start);
+    const date = ymd(start);
+    const file = this.file(t.path);
+    const timedDaily = this.isDaily(t.path);
+    const k = kindOf(t.activity ?? (t.kind === "meeting" ? "meeting" : "work"));
+    const title = timedDaily ? (k.id === "interrupt" ? "Interruption" : "General work") : file ? file.basename : t.title;
+    const project = file && !timedDaily ? this.projectOf(file) : null;
+    const what = t.label ?? "";
+    const isTask = !!file && !timedDaily;
+    const logTo = this.store.settings.logTo;
+    const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` · [[${project}]]` : ""}`;
+    const since = `${hhmm(start)}-…`;
+    const goal = t.target ? ` · focus ${fmtDur(t.target)}` : "";
+    return {
+      task: isTask && logTo !== "daily" ? file : null,
+      taskLine: `- ${date} ${since} ⏳ ${k.emoji}${what ? " " + what : ""} · running${goal} ${RUN_MARK}`,
+      date,
+      dailyLine: `- ${since} ⏳ ${k.emoji} ${links}${what ? " — " + what : ""} · running${goal} ${RUN_MARK}`,
+      toDaily: !isTask || logTo !== "task",
+    };
+  }
+
+  /** Writes only when the text really changes, so sync tools and open editors are not disturbed for nothing. */
+  private async editIfChanged(file: TFile, fn: (content: string) => string): Promise<void> {
+    const before = await this.app.vault.read(file);
+    if (fn(before) !== before) await this.edit(file, fn);
+  }
+
+  /** Puts the running line into the task note and/or today's note (as "Log to" says), or updates it in place. */
+  private async writeRunningLines(t: Timer): Promise<void> {
+    const l = this.runningLines(t);
+    const top = this.store.settings.newestFirst;
+    const own = this.isDaily(t.path) ? null : this.file(t.path);
+    if (l.task) await this.editIfChanged(l.task, (c) => upsertRunningLine(c, this.logH(), l.taskLine, top));
+    else if (own) await this.editIfChanged(own, removeRunningLines);
+    const daily = l.toDaily ? await this.ensureDaily(l.date) : this.file(this.dailyPath(l.date));
+    if (daily) await this.editIfChanged(daily, (c) => (l.toDaily ? upsertRunningLine(c, this.logH(), l.dailyLine, top) : removeRunningLines(c)));
+  }
+
+  /** Removes a timer's running line from its note and its day's note. */
+  private async clearRunningLines(t: Timer): Promise<void> {
+    for (const path of new Set([t.path, this.dailyPath(ymd(new Date(t.start)))])) {
+      const f = this.file(path);
+      if (f) await this.editIfChanged(f, removeRunningLines);
+    }
+  }
+
+  /** Never lets a note-writing problem stop the timer itself. */
+  private async safeLines(what: string, run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+    } catch (e) {
+      console.error(`Work OS Logger: running line (${what})`, e);
+    }
+  }
+
+  // ---------- focus: check-ins at a set interval, a reward for holding focus, and a "Working on" banner ----------
+
+  private focusWhat(r: Timer): string {
+    return r.label ? (this.isDaily(r.path) ? r.label : `${r.label} · ${r.title}`) : this.isDaily(r.path) ? "General work" : r.title;
+  }
+
+  /** Every second: keeps the banner's clock live and opens a check-in when one is due. */
+  private focusTick(): void {
+    const r = this.running;
+    this.renderBanner(r);
+    if (!r) {
+      this.nextCheck = null;
+      return;
+    }
+    const every = this.store.settings.checkInMins;
+    if (every <= 0 || r.activity === "interrupt" || r.kind === "meeting") return;
+    if (!this.nextCheck || this.nextCheck.start !== r.start) this.nextCheck = { start: r.start, at: r.start + every * 60000 };
+    if (Date.now() < this.nextCheck.at || this.checkOpen) return;
+    this.askFocus(r);
+  }
+
+  askFocus(r: Timer): void {
+    if (this.checkOpen) return;
+    this.checkOpen = true;
+    this.nextCheck = { start: r.start, at: Date.now() + Math.max(1, this.store.settings.checkInMins) * 60000 };
+    const what = this.focusWhat(r);
+    if (!document.hasFocus() && typeof Notification === "function") {
+      // a desktop notification, made on this computer; nothing is sent anywhere
+      new Notification("Focus check-in", { body: `Still on: ${what}?`, silent: false });
+    }
+    const mins = Math.max(0, Math.round((Date.now() - r.start) / 60000));
+    new FocusCheckModal(this.app, what, mins, (a) => {
+      this.checkOpen = false;
+      void this.recordFocus(a, what);
+    }).open();
+  }
+
+  private async recordFocus(answer: FocusAnswer, what: string): Promise<void> {
+    if (answer !== "skip") {
+      this.store.focus = tallyFocus(this.store.focus, this.today(), answer);
+      await this.save();
+    }
+    const t = this.store.focus ?? tallyFocus(null, this.today(), "skip");
+    new Notice(focusMessage(t, answer, what), answer === "held" ? 6000 : 8000);
+    if (answer === "park") this.captureInbox();
+    this.renderStatus();
+  }
+
+  pickCheckIn(): void {
+    const label = (m: number) => (m === 0 ? "Off: no check-ins" : `Every ${m} minutes`) + (m === this.store.settings.checkInMins ? "  ✓" : "");
+    new PickModal<number>(this.app, [...CHECK_IN_CHOICES], label, "Remind me to check my focus…", (m) => {
+      void (async () => {
+        this.store.settings.checkInMins = m;
+        const r = this.running;
+        this.nextCheck = r && m > 0 ? { start: r.start, at: Date.now() + m * 60000 } : null;
+        await this.save();
+        new Notice(m === 0 ? "Focus check-ins are off." : `🎯 I'll ask every ${m} minutes while a timer runs.`);
+      })();
+    }).open();
+  }
+
+  /** The pill that says what you are on, how long, and when the next check-in comes. */
+  private renderBanner(r: Timer | null): void {
+    const show = !!r && this.store.settings.focusBanner && this.bannerHiddenFor !== r.start;
+    if (!show || !r) {
+      this.bannerEl?.remove();
+      this.bannerEl = null;
+      return;
+    }
+    if (!this.bannerEl) {
+      const el = document.body.createDiv({ cls: "wos-focus-banner", attr: { role: "region", "aria-label": "Current focus" } });
+      el.createSpan({ cls: "wos-fb-dot", attr: { "aria-hidden": "true" } });
+      const main = el.createEl("button", { cls: "wos-fb-main", attr: { "aria-label": "Open the Log screen" } });
+      main.createSpan({ cls: "wos-fb-kicker", text: "Working on" });
+      main.createSpan({ cls: "wos-fb-what" });
+      main.addEventListener("click", () => this.openQuickLog());
+      el.createSpan({ cls: "wos-fb-time" });
+      el.createSpan({ cls: "wos-fb-next" });
+      const check = el.createEl("button", { cls: "wos-fb-btn", text: "🎯", attr: { "aria-label": "Check in now", title: "Check in now" } });
+      check.addEventListener("click", () => this.running && this.askFocus(this.running));
+      const stop = el.createEl("button", { cls: "wos-fb-btn", text: "■", attr: { "aria-label": "Stop the timer", title: "Stop" } });
+      stop.addEventListener("click", () => void this.requestStop(false));
+      const hide = el.createEl("button", { cls: "wos-fb-btn", text: "×", attr: { "aria-label": "Hide this banner until the next timer", title: "Hide" } });
+      hide.addEventListener("click", () => {
+        this.bannerHiddenFor = this.running?.start ?? null;
+        this.renderBanner(this.running);
+      });
+      this.bannerEl = el;
+    }
+    const el = this.bannerEl;
+    const set = (sel: string, text: string) => {
+      const x = el.querySelector(sel);
+      if (x && x.textContent !== text) x.textContent = text;
+    };
+    const elapsed = Date.now() - r.start;
+    set(".wos-fb-what", this.focusWhat(r));
+    set(".wos-fb-time", r.target ? `${clock(elapsed)} / ${clock(r.target * 60000)}` : clock(elapsed));
+    const nc = this.nextCheck && this.nextCheck.start === r.start ? this.nextCheck.at - Date.now() : null;
+    const run = this.store.focus?.run ?? 0;
+    set(".wos-fb-next", nc !== null && nc > 0 ? `check-in ${Math.ceil(nc / 60000)}m${run > 0 ? ` · 🎯×${run}` : ""}` : run > 0 ? `🎯×${run}` : "");
+    el.toggleClass("is-over", !!r.target && elapsed >= r.target * 60000);
+  }
+
+  private async syncRunningLines(prev: Timer | null, t: Timer | null): Promise<void> {
+    await this.safeLines("sync", async () => {
+      if (!t) {
+        if (prev) await this.clearRunningLines(prev); // cleared without logging (discard, pause without keeping)
+        return;
+      }
+      if (prev && timerKey(prev) === timerKey(t)) return;
+      // a new segment or another note: drop the old line so the new one lands in time order
+      if (prev && (prev.start !== t.start || prev.path !== t.path)) await this.clearRunningLines(prev);
+      await this.writeRunningLines(t);
+    });
   }
 
   // ---------- inbox ----------
@@ -1846,16 +2090,19 @@ export default class WorkOSLogger extends Plugin {
     const start = now - mins * 60000;
     const r = this.running;
     let skipped = "";
-    if (r) {
+    const resumed: Timer | null = r ? { ...r, start: now } : null;
+    if (r && resumed) {
       // the running timer was not really on its task during the interruption: log it up to where the interruption began
-      await this.setRunning({ ...r, start: now });
+      await this.setRunning(resumed, this.paused, this.pin, "keep");
       const before = r.start < start ? toMins(start - r.start) : 0;
       if (before > this.store.settings.capMins) skipped = `\nThe timer on "${r.title}" had run ${fmtDur(before)} before that, which was not logged. Use Menu → L if it was real.`;
-      else if (before >= 1) await this.logSession(r, before, "", true);
+      else if (before >= 1) await this.logSession(r, before, "", true, "", true);
+      if (before < 1 || skipped) await this.safeLines("log past", () => this.clearRunningLines(r));
     }
     const daily = await this.ensureDaily(ymd(new Date(start)));
     const label = text ? `${type} · ${text}` : type;
     await this.logSession({ path: daily.path, title: "Interruption", start, kind: "work", activity: "interrupt", label }, mins, "", false);
+    if (resumed) await this.safeLines("log past", () => this.writeRunningLines(resumed)); // after the interruption, in time order
     if (r) new Notice(`▶ Still timing "${r.title}" from now.${skipped}`, skipped ? 15000 : 6000);
   }
 
@@ -1976,12 +2223,13 @@ export default class WorkOSLogger extends Plugin {
     if (!r) return;
     const end = opts.at ?? Date.now();
     const mins = opts.mins ?? toMins(end - r.start);
-    await this.setRunning(null);
+    await this.setRunning(null, this.paused, this.pin, "keep"); // cleared first, so a double tap cannot log twice
     if (mins < 1) {
+      await this.safeLines("stop", () => this.clearRunningLines(r));
       if (!opts.quiet) new Notice("Less than 15 seconds. Nothing logged.");
       return;
     }
-    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "");
+    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true);
   }
 
   /** Menu → E: log the step that just ended, keep the clock going, ask what comes next. */
@@ -2016,8 +2264,11 @@ export default class WorkOSLogger extends Plugin {
       return false;
     }
     const doLog = async (m: number | null) => {
-      await this.setRunning({ ...r, start: endAt, label: "" });
-      if (m !== null) await this.logSession({ ...r, start: endAt - m * 60000 }, m, "", false);
+      const next: Timer = { ...r, start: endAt, label: "" };
+      await this.setRunning(next, this.paused, this.pin, "keep"); // first, so a double tap cannot log twice
+      // the finished step takes the running line's place; the next step gets a fresh line after it
+      if (m !== null) await this.logSession({ ...r, start: endAt - m * 60000 }, m, "", false, "", true);
+      await this.safeLines("next step", () => this.writeRunningLines(next));
     };
     if (mins > this.store.settings.capMins) {
       new ForgotModal(this.app, r.title, mins, (picked) => void doLog(picked).then(() => this.askActivity("What are you doing next?"))).open();
@@ -2067,7 +2318,8 @@ export default class WorkOSLogger extends Plugin {
     this.dayCache.delete(daily.path);
   }
 
-  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean, mark = ""): Promise<void> {
+  /** With replaceRunning, the finished line takes the place of the timer's running line (added at start). */
+  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean, mark = "", replaceRunning = false): Promise<void> {
     const start = new Date(r.start);
     const end = new Date(r.start + mins * 60000);
     const date = ymd(start);
@@ -2093,9 +2345,11 @@ export default class WorkOSLogger extends Plugin {
 
     const before = await this.loadDays();
     let dailyAt = this.dailyPath(date);
+    const put = (line: string) => (c: string) =>
+      replaceRunning ? upsertRunningLine(c, this.logH(), line, s.settings.newestFirst) : insertUnderHeading(c, this.logH(), line, s.settings.newestFirst);
     try {
       if (file && taskPath) {
-        await this.edit(file, (c) => insertUnderHeading(c, this.logH(), taskLine, this.store.settings.newestFirst));
+        await this.edit(file, put(taskLine));
         const spent = sumTimeLog(await this.app.vault.read(file), this.logHeadings()); // always the total of the lines, so hand edits are respected
         await this.app.fileManager.processFrontMatter(file, (m) => {
           m.actual_mins = spent;
@@ -2105,9 +2359,10 @@ export default class WorkOSLogger extends Plugin {
       if (toDaily) {
         const daily = await this.ensureDaily(date);
         dailyAt = daily.path;
-        await this.edit(daily, (c) => insertUnderHeading(c, this.logH(), dailyLine, this.store.settings.newestFirst));
+        await this.edit(daily, put(dailyLine));
         await this.stampDaily(daily);
       }
+      if (replaceRunning) await this.clearRunningLines(r); // a leftover where "Log to" no longer writes
     } catch (e) {
       console.error("Work OS Logger: writing log", e);
       new Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 10000);
@@ -2737,6 +2992,25 @@ class LoggerSettings extends PluginSettingTab {
       });
     num("Daily goal (minutes)", "Logged minutes that fill the daily bar.", () => s.dailyGoalMins, (n) => (s.dailyGoalMins = n));
     num("Forgotten-timer check (minutes)", "If one session is longer than this, you are asked what to keep.", () => s.capMins, (n) => (s.capMins = n));
+    new Setting(containerEl)
+      .setName("Focus check-in")
+      .setDesc("While a timer runs, ask \"Still focused?\" this often. Focused answers in a row build a run.")
+      .addDropdown((d) => {
+        for (const m of CHECK_IN_CHOICES) d.addOption(String(m), m === 0 ? "Off" : `Every ${m} minutes`);
+        d.setValue(String(s.checkInMins)).onChange(async (v) => {
+          s.checkInMins = parseInt(v, 10) || 0;
+          await changed();
+        });
+      });
+    new Setting(containerEl)
+      .setName("\"Working on\" banner")
+      .setDesc("A small bar that shows what you are timing, the clock and the next check-in.")
+      .addToggle((t) =>
+        t.setValue(s.focusBanner).onChange(async (v) => {
+          s.focusBanner = v;
+          await changed();
+        }),
+      );
     new Setting(containerEl).setName("Weekends do not break the streak").addToggle((t) =>
       t.setValue(s.skipWeekends).onChange(async (v) => {
         s.skipWeekends = v;

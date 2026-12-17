@@ -137,3 +137,35 @@
 .wos-activity { display: flex; flex-direction: column; gap: 6px; }
 .wos-activity-input { width: 100%; }
 .wos-kind-emoji { flex: none; width: 24px; text-align: center; font-size: 18px; }
+
+/* ---------- focus: "Working on" banner and the check-in box ---------- */
+.wos-focus-banner {
+  position: fixed; left: 50%; bottom: calc(var(--size-4-8, 32px) + 8px); transform: translateX(-50%);
+  z-index: var(--layer-status-bar, 15);
+  display: flex; align-items: center; gap: var(--size-4-2);
+  max-width: min(92vw, 640px); padding: var(--size-4-1) var(--size-4-2) var(--size-4-1) var(--size-4-3);
+  background: var(--background-primary); color: var(--text-normal);
+  border: 1px solid var(--interactive-accent); border-radius: 999px; box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+}
+.wos-fb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-green); flex: none; animation: wos-fb-pulse 2s ease-in-out infinite; }
+@keyframes wos-fb-pulse { 50% { opacity: 0.35; } }
+.wos-fb-main { all: unset; cursor: pointer; display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.wos-fb-main:hover .wos-fb-what { color: var(--text-accent); }
+.wos-fb-main:focus-visible, .wos-fb-btn:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; border-radius: var(--radius-s); }
+.wos-fb-kicker { font-size: var(--font-ui-smaller); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.wos-fb-what { font-weight: var(--font-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wos-fb-time { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); flex: none; }
+.wos-focus-banner.is-over .wos-fb-time { color: var(--color-green); }
+.wos-fb-next { color: var(--text-muted); font-size: var(--font-ui-smaller); flex: none; font-variant-numeric: tabular-nums; }
+.wos-fb-next:empty { display: none; }
+.wos-fb-btn { min-width: 32px; min-height: 32px; padding: 0 var(--size-4-2); flex: none; }
+@media (pointer: coarse) { .wos-fb-btn { min-width: 44px; min-height: 44px; } }
+@media (max-width: 480px) { .wos-fb-next { display: none; } }
+@media (prefers-reduced-motion: reduce) { .wos-fb-dot { animation: none; } }
+
+.wos-focus-check .wos-focus-q { margin: 0; color: var(--text-muted); }
+.wos-focus-check .wos-focus-what { margin: var(--size-4-1) 0; font-size: var(--font-ui-large); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.wos-focus-check .wos-focus-sub { margin: 0 0 var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.wos-focus-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.wos-focus-actions button { min-height: 40px; }

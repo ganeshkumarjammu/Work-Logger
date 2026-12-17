@@ -18,15 +18,16 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-// .obsidian/plugins/work-os-logger/src/main.ts
+// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/main.ts
 var main_exports = {};
 __export(main_exports, {
+  TIMER_EVENT: () => TIMER_EVENT,
   default: () => WorkOSLogger
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian = require("obsidian");
+var import_obsidian2 = require("obsidian");
 
-// .obsidian/plugins/work-os-logger/src/core.ts
+// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/core.ts
 var KINDS = [
   { id: "work", emoji: "\u{1F528}", label: "Doing the work" },
   { id: "learn", emoji: "\u{1F4DA}", label: "Learning / research" },
@@ -154,6 +155,20 @@ function insertUnderHeading(content, heading, line, atTop = false) {
   const next = lines[k + 2];
   if (next !== void 0 && HEADING.test(next)) lines.splice(k + 2, 0, "");
   return lines.join("\n");
+}
+var RUN_MARK = "%%wos-run%%";
+function upsertRunningLine(content, heading, line, atTop = false) {
+  const lines = content.split("\n");
+  const i = lines.findIndex((l) => l.includes(RUN_MARK));
+  if (i === -1) return insertUnderHeading(content, heading, line, atTop);
+  const cr = lines[i].endsWith("\r") ? "\r" : "";
+  if (lines[i] === line + cr) return content;
+  lines[i] = line + cr;
+  return lines.join("\n");
+}
+function removeRunningLines(content) {
+  if (!content.includes(RUN_MARK)) return content;
+  return content.split("\n").filter((l) => !l.includes(RUN_MARK)).join("\n");
 }
 function replaceAutoBlock(content, key, body) {
   const s = `%% ${key}:start %%`;
@@ -555,7 +570,89 @@ function leadingTime(text, now) {
   return { time: `${String(h2).padStart(2, "0")}:${String(min).padStart(2, "0")}`, rest: m[4].trim() };
 }
 
-// .obsidian/plugins/work-os-logger/src/ui.ts
+// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/focus.ts
+var import_obsidian = require("obsidian");
+var CHECK_IN_CHOICES = [0, 10, 15, 20, 25, 30, 45, 60];
+var PRAISE = [
+  "Focus held.",
+  "Still on it. Nice.",
+  "Locked in.",
+  "That's deep work.",
+  "Steady. Keep going.",
+  "Your future self thanks you."
+];
+var pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
+function tallyFocus(prev, today, answer) {
+  const base = prev && prev.date === today ? { ...prev } : { date: today, held: 0, drifted: 0, run: prev?.run ?? 0, best: prev?.best ?? 0 };
+  if (answer === "held") {
+    base.held += 1;
+    base.run += 1;
+    base.best = Math.max(base.best, base.run);
+  } else if (answer === "drifted" || answer === "park") {
+    base.drifted += 1;
+    base.run = 0;
+  }
+  return base;
+}
+function focusMessage(t, answer, what) {
+  const today = `Today: \u{1F3AF} ${t.held} focused \xB7 \u{1F635} ${t.drifted} drifted`;
+  if (answer === "held") {
+    const streak2 = t.run > 1 ? ` ${t.run} in a row${t.run === t.best ? " \xB7 your best yet! \u{1F3C6}" : ` (best ${t.best})`}` : "";
+    return `\u{1F3AF} ${pick(PRAISE)}${streak2}
+${today}`;
+  }
+  if (answer === "skip") return `\u23ED Check-in skipped. Still timing: ${what}`;
+  return `\u{1F635} Noticing is the skill, and you just did it.
+Back to: ${what}
+${today}`;
+}
+function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1e3));
+  const h2 = Math.floor(s / 3600);
+  const m = Math.floor(s % 3600 / 60);
+  const sec = s % 60;
+  const two = (n) => String(n).padStart(2, "0");
+  return h2 > 0 ? `${h2}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
+}
+var FocusCheckModal = class extends import_obsidian.Modal {
+  constructor(app, what, mins, onAnswer) {
+    super(app);
+    this.what = what;
+    this.mins = mins;
+    this.onAnswer = onAnswer;
+    __publicField(this, "answered", false);
+  }
+  onOpen() {
+    this.modalEl.addClass("wos-focus-check");
+    this.titleEl.setText("Focus check-in");
+    const { contentEl } = this;
+    contentEl.createEl("p", { cls: "wos-focus-q", text: "Are you still on:" });
+    contentEl.createEl("p", { cls: "wos-focus-what", text: this.what });
+    contentEl.createEl("p", { cls: "wos-focus-sub", text: `${this.mins} min since the timer started. Be honest: it only counts for you.` });
+    const row = contentEl.createDiv({ cls: "wos-focus-actions" });
+    const btn = (text, answer, cta = false) => {
+      const b = row.createEl("button", { text, cls: cta ? "mod-cta" : "" });
+      b.addEventListener("click", () => this.answer(answer));
+      return b;
+    };
+    const yes = btn("\u{1F3AF} Yes, focused", "held", true);
+    btn("\u{1F635} I drifted", "drifted");
+    btn("\u{1F4E5} Drifted: park the thought", "park");
+    btn("Skip", "skip");
+    window.setTimeout(() => yes.focus(), 0);
+  }
+  answer(a) {
+    this.answered = true;
+    this.close();
+    this.onAnswer(a);
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.answered) this.onAnswer("skip");
+  }
+};
+
+// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/ui.ts
 function h(parent, tag, cls, text) {
   const el = parent.ownerDocument.createElement(tag);
   if (cls) el.className = cls;
@@ -1055,7 +1152,9 @@ function renderJot(root, s, onSubmit, attachPicker) {
   return text;
 }
 
-// .obsidian/plugins/work-os-logger/src/main.ts
+// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/main.ts
+var TIMER_EVENT = "work-os:timer";
+var timerKey = (t) => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0].join("|");
 var DEFAULT_FOLDERS = {
   daily: "02_Journal/Daily",
   weekly: "02_Journal/Weekly",
@@ -1085,7 +1184,7 @@ var F = {
   templates: ""
 };
 function cleanFolder(s) {
-  const p = (0, import_obsidian.normalizePath)(s.trim());
+  const p = (0, import_obsidian2.normalizePath)(s.trim());
   return p === "/" ? "" : p.replace(/^\/+|\/+$/g, "");
 }
 function pre(folder) {
@@ -1105,7 +1204,7 @@ function applyFolders(f) {
     daily: f.daily,
     weekly: f.weekly,
     tasksFile: inFolder(f.tasks, "Tasks.md"),
-    looseTasks: inFolder(f.tasks, "Tasks"),
+    looseTasks: f.tasks,
     allTasks: inFolder(f.tasks, "All_Tasks.md"),
     projects: f.projects,
     projectsIndex: inFolder(f.projects, "Projects_Index.md"),
@@ -1168,7 +1267,9 @@ var DEFAULTS = {
   makeTaskNote: true,
   jotTask: null,
   jotWriteTo: "both",
-  quickUnder: "log"
+  quickUnder: "log",
+  checkInMins: 15,
+  focusBanner: true
 };
 var FALLBACK = {
   Inbox: `# Inbox
@@ -1272,7 +1373,7 @@ function escapeRe(s) {
 function oneLine(s) {
   return s.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join(" / ");
 }
-var PromptModal = class extends import_obsidian.Modal {
+var PromptModal = class extends import_obsidian2.Modal {
   /** With `optional`, an empty answer is accepted and Esc submits "" too, so the flow always continues. */
   constructor(app, heading, onSubmit, optional = false) {
     super(app);
@@ -1313,7 +1414,7 @@ var PromptModal = class extends import_obsidian.Modal {
     }
   }
 };
-var PickModal = class extends import_obsidian.FuzzySuggestModal {
+var PickModal = class extends import_obsidian2.FuzzySuggestModal {
   constructor(app, items, label, placeholder, onPick) {
     super(app);
     this.items = items;
@@ -1332,7 +1433,7 @@ var PickModal = class extends import_obsidian.FuzzySuggestModal {
   }
 };
 var PICKABLE = KINDS.filter((k) => k.id !== "interrupt");
-var ActivityModal = class extends import_obsidian.Modal {
+var ActivityModal = class extends import_obsidian2.Modal {
   constructor(app, heading, onPick, onSkip) {
     super(app);
     this.heading = heading;
@@ -1358,7 +1459,7 @@ var ActivityModal = class extends import_obsidian.Modal {
     }
   }
 };
-var ForgotModal = class extends import_obsidian.Modal {
+var ForgotModal = class extends import_obsidian2.Modal {
   constructor(app, title, mins, onPick) {
     super(app);
     this.title = title;
@@ -1389,7 +1490,7 @@ var ForgotModal = class extends import_obsidian.Modal {
     this.contentEl.empty();
   }
 };
-var TaskSuggest = class extends import_obsidian.AbstractInputSuggest {
+var TaskSuggest = class extends import_obsidian2.AbstractInputSuggest {
   constructor(app, input, find, onPick) {
     super(app, input);
     this.find = find;
@@ -1408,7 +1509,7 @@ var TaskSuggest = class extends import_obsidian.AbstractInputSuggest {
     this.close();
   }
 };
-var JotModal = class extends import_obsidian.Modal {
+var JotModal = class extends import_obsidian2.Modal {
   constructor(app, state, onDone, find) {
     super(app);
     this.state = state;
@@ -1427,13 +1528,13 @@ var JotModal = class extends import_obsidian.Modal {
       },
       (el, onPick) => new TaskSuggest(this.app, el, this.find, onPick)
     );
-    if (!import_obsidian.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+    if (!import_obsidian2.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
   }
   onClose() {
     this.contentEl.empty();
   }
 };
-var AddTaskModal = class extends import_obsidian.Modal {
+var AddTaskModal = class extends import_obsidian2.Modal {
   constructor(app, state, onDone, find) {
     super(app);
     this.state = state;
@@ -1452,13 +1553,13 @@ var AddTaskModal = class extends import_obsidian.Modal {
       },
       (el, onPick) => new TaskSuggest(this.app, el, this.find, onPick)
     );
-    if (!import_obsidian.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+    if (!import_obsidian2.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
   }
   onClose() {
     this.contentEl.empty();
   }
 };
-var SessionModal = class extends import_obsidian.Modal {
+var SessionModal = class extends import_obsidian2.Modal {
   constructor(app, state, onDone, onMore, find) {
     super(app);
     this.state = state;
@@ -1485,13 +1586,13 @@ var SessionModal = class extends import_obsidian.Modal {
         if (find) new TaskSuggest(this.app, input2, find, onPick);
       }
     );
-    if (!import_obsidian.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
+    if (!import_obsidian2.Platform.isMobile) window.setTimeout(() => input.focus(), 0);
   }
   onClose() {
     this.contentEl.empty();
   }
 };
-var OutcomeModal = class extends import_obsidian.Modal {
+var OutcomeModal = class extends import_obsidian2.Modal {
   constructor(app, promise, onPick) {
     super(app);
     this.promise = promise;
@@ -1525,7 +1626,7 @@ var OutcomeModal = class extends import_obsidian.Modal {
     }
   }
 };
-var MenuModal = class extends import_obsidian.Modal {
+var MenuModal = class extends import_obsidian2.Modal {
   constructor(app, status, items, version = "") {
     super(app);
     this.status = status;
@@ -1534,14 +1635,14 @@ var MenuModal = class extends import_obsidian.Modal {
   }
   onOpen() {
     this.titleEl.setText(MENU_NAME);
-    const pick = (item) => {
+    const pick2 = (item) => {
       this.close();
       item.run();
     };
-    renderMenu(this.contentEl, this.status, this.items, pick, this.version);
+    renderMenu(this.contentEl, this.status, this.items, pick2, this.version);
     for (const item of this.items) {
       this.scope.register([], item.key, () => {
-        pick(item);
+        pick2(item);
         return false;
       });
     }
@@ -1550,10 +1651,16 @@ var MenuModal = class extends import_obsidian.Modal {
     this.contentEl.empty();
   }
 };
-var WorkOSLogger = class extends import_obsidian.Plugin {
+var WorkOSLogger = class extends import_obsidian2.Plugin {
   constructor() {
     super(...arguments);
-    __publicField(this, "store", { settings: { ...DEFAULTS }, lastLog: null });
+    __publicField(this, "store", { settings: { ...DEFAULTS }, lastLog: null, focus: null });
+    /** When the next focus check-in is due, for the timer that started at `start`. */
+    __publicField(this, "nextCheck", null);
+    __publicField(this, "checkOpen", false);
+    __publicField(this, "bannerEl", null);
+    /** The banner was closed for this timer (by its start time); it comes back with the next timer. */
+    __publicField(this, "bannerHiddenFor", null);
     __publicField(this, "running", null);
     /** A task set aside with Pause; Menu → C picks it up again. */
     __publicField(this, "paused", null);
@@ -1571,6 +1678,41 @@ var WorkOSLogger = class extends import_obsidian.Plugin {
     __publicField(this, "showAll", /* @__PURE__ */ new WeakMap());
     __publicField(this, "listTimer", null);
     __publicField(this, "refreshTimer", null);
+    /**
+     * For other plugins in this vault (Task Hub). Local calls only: nothing here talks to the network.
+     * Everything still goes through the normal timer, so the notes stay the record.
+     */
+    __publicField(this, "api", {
+      version: 1,
+      /** What is being timed now, or null. */
+      current: () => {
+        const r = this.running;
+        return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start } : null;
+      },
+      /** Times a task note; with path null, times today's note with the label (a checkbox task has no note of its own). */
+      start: async (path, label) => {
+        await this.loadRunning();
+        const task = path ? this.file(path) : null;
+        if (path && !task) {
+          new import_obsidian2.Notice("That task note is gone.");
+          return;
+        }
+        const file = task ?? await this.ensureDaily(this.today());
+        await this.startTimer(file, "work", { label });
+      },
+      /** Stops the timer, the same as Menu → S. */
+      stop: async () => {
+        await this.loadRunning();
+        await this.requestStop(false);
+      },
+      /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). */
+      finish: async (path) => {
+        const f = this.file(path);
+        if (!f || this.fm(f).type !== "task") return false;
+        await this.finishTaskFile(f);
+        return true;
+      }
+    });
     __publicField(this, "syncTimers", /* @__PURE__ */ new Map());
     __publicField(this, "applyTimer", null);
   }
@@ -1580,7 +1722,8 @@ var WorkOSLogger = class extends import_obsidian.Plugin {
       const s = saved.settings ?? {};
       this.store = {
         settings: { ...DEFAULTS, ...s, folders: { ...DEFAULT_FOLDERS, ...s.folders ?? {} } },
-        lastLog: saved.lastLog ?? null
+        lastLog: saved.lastLog ?? null,
+        focus: saved.focus ?? null
       };
     }
     applyFolders(this.store.settings.folders);
@@ -1590,6 +1733,10 @@ var WorkOSLogger = class extends import_obsidian.Plugin {
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addEventListener("click", () => this.openQuickLog());
     this.registerInterval(window.setInterval(() => this.renderStatus(), 15e3));
+    this.registerInterval(window.setInterval(() => this.focusTick(), 1e3));
+    this.register(() => this.bannerEl?.remove());
+    this.addCommand({ id: "focus-check-in-every", name: "Focus: remind me to check in every\u2026", callback: () => this.pickCheckIn() });
+    this.addCommand({ id: "focus-check-in-now", name: "Focus: check in now", callback: () => this.running ? this.askFocus(this.running) : new import_obsidian2.Notice("No timer is running.") });
     this.addCommand({
       id: "start-stop-log",
       name: `${TASK_TIMER} (start, stop or log)`,
@@ -1619,10 +1766,10 @@ var WorkOSLogger = class extends import_obsidian.Plugin {
       this.app.vault.on("rename", (file, oldPath) => {
         this.dayCache.delete(oldPath);
         const r = this.running;
-        if (r && r.path === oldPath && file instanceof import_obsidian.TFile) void this.setRunning({ ...r, path: file.path, title: file.basename });
+        if (r && r.path === oldPath && file instanceof import_obsidian2.TFile) void this.setRunning({ ...r, path: file.path, title: file.basename });
         const p = this.paused;
-        if (p && p.path === oldPath && file instanceof import_obsidian.TFile) void this.setRunning(this.running, { ...p, path: file.path, title: file.basename });
-        if (this.pin?.path === oldPath && file instanceof import_obsidian.TFile) void this.setRunning(this.running, this.paused, { path: file.path, title: file.basename });
+        if (p && p.path === oldPath && file instanceof import_obsidian2.TFile) void this.setRunning(this.running, { ...p, path: file.path, title: file.basename });
+        if (this.pin?.path === oldPath && file instanceof import_obsidian2.TFile) void this.setRunning(this.running, this.paused, { path: file.path, title: file.basename });
         if (oldPath.startsWith(F.inboxFolder + "/") || file.path.startsWith(F.inboxFolder + "/")) void this.refreshInbox().then(() => this.scheduleRefresh());
       })
     );
@@ -1638,18 +1785,18 @@ var WorkOSLogger = class extends import_obsidian.Plugin {
     this.addSettingTab(new LoggerSettings(this.app, this));
     this.app.workspace.onLayoutReady(() => {
       this.registerEvent(this.app.vault.on("create", (file) => {
-        if (file instanceof import_obsidian.TFile) window.setTimeout(() => void this.onCreated(file), 1500);
+        if (file instanceof import_obsidian2.TFile) window.setTimeout(() => void this.onCreated(file), 1500);
       }));
       void (async () => {
         await this.loadRunning();
         await this.refreshInbox();
         await this.refreshAll();
         const r = this.running;
-        if (r) new import_obsidian.Notice(`\u25B6 Timer still running on "${r.title}" since ${hhmm(new Date(r.start))}`);
-        else if (this.paused) new import_obsidian.Notice(`\u23F8 "${this.paused.title}" is paused. Menu \u2192 C continues it.`);
+        if (r) new import_obsidian2.Notice(`\u25B6 Timer still running on "${r.title}" since ${hhmm(new Date(r.start))}`);
+        else if (this.paused) new import_obsidian2.Notice(`\u23F8 "${this.paused.title}" is paused. Menu \u2192 C continues it.`);
         const nested = this.nestedDailies().length;
         if (nested) {
-          const n = new import_obsidian.Notice(`${nested} journal note${nested === 1 ? " is" : "s are"} still in old folders.
+          const n = new import_obsidian2.Notice(`${nested} journal note${nested === 1 ? " is" : "s are"} still in old folders.
 Click here to move them all into ${F.daily}.`, 0);
           n.noticeEl?.addEventListener("click", () => void this.flattenDailies());
         }
@@ -1804,7 +1951,7 @@ Click here to move them all into ${F.daily}.`, 0);
       ok = true;
       return next;
     });
-    new import_obsidian.Notice(ok ? `\u2714 Ticked in ${file.basename}: ${plainText(text)}` : "That line was changed meanwhile, so nothing was ticked. The list has been refreshed.");
+    new import_obsidian2.Notice(ok ? `\u2714 Ticked in ${file.basename}: ${plainText(text)}` : "That line was changed meanwhile, so nothing was ticked. The list has been refreshed.");
     await this.paintTaskLists();
   }
   async openAt(file, line) {
@@ -1812,7 +1959,7 @@ Click here to move them all into ${F.daily}.`, 0);
   }
   /** Makes a notice that opens a note (at a line) when clicked. */
   noticeOpening(text, file, findLine, ms = 9e3) {
-    const n = new import_obsidian.Notice(`${text}
+    const n = new import_obsidian2.Notice(`${text}
 Click here to open it.`, ms);
     const el = n.noticeEl;
     el?.addEventListener("click", () => {
@@ -1900,7 +2047,7 @@ ${line}
     try {
       const app = this.app;
       const get = (id) => app.hotkeyManager.getHotkeys(id) ?? app.hotkeyManager.getDefaultHotkeys(id) ?? [];
-      const norm = (hk) => hk.modifiers.map((m) => m === "Mod" ? import_obsidian.Platform.isMacOS ? "Meta" : "Ctrl" : m).sort().join("+") + "+" + String(hk.key).toLowerCase();
+      const norm = (hk) => hk.modifiers.map((m) => m === "Mod" ? import_obsidian2.Platform.isMacOS ? "Meta" : "Ctrl" : m).sort().join("+") + "+" + String(hk.key).toLowerCase();
       const ours = [
         [`${this.manifest.id}:start-stop-log`, TASK_TIMER],
         [`${this.manifest.id}:jot`, QUICK_LOG],
@@ -1920,13 +2067,13 @@ ${line}
         if (clashes.length) problems.push(`\u26A0 The "${label}" key is also used by: ${clashes.join(", ")}.`);
       }
       if (problems.length) {
-        new import_obsidian.Notice(`${problems.join("\n")}
+        new import_obsidian2.Notice(`${problems.join("\n")}
 Change it in Settings \u2192 Hotkeys.`, 2e4);
       } else if (!quietIfOk) {
-        new import_obsidian.Notice("\u2714 No conflict: Ctrl+Shift+K, Ctrl+Shift+J and Ctrl+Shift+M are used by nothing else in this vault.", 8e3);
+        new import_obsidian2.Notice("\u2714 No conflict: Ctrl+Shift+K, Ctrl+Shift+J and Ctrl+Shift+M are used by nothing else in this vault.", 8e3);
       }
     } catch {
-      if (!quietIfOk) new import_obsidian.Notice('Could not check automatically. Open Settings \u2192 Hotkeys, search "Work OS": Obsidian marks a clashing key in red.', 12e3);
+      if (!quietIfOk) new import_obsidian2.Notice('Could not check automatically. Open Settings \u2192 Hotkeys, search "Work OS": Obsidian marks a clashing key in red.', 12e3);
     }
   }
   // ---------- helpers ----------
@@ -1938,7 +2085,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
   }
   file(path) {
     const f = this.app.vault.getAbstractFileByPath(path);
-    return f instanceof import_obsidian.TFile ? f : null;
+    return f instanceof import_obsidian2.TFile ? f : null;
   }
   async ensureFolder(path) {
     let cur = "";
@@ -1968,7 +2115,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
     const own = name === "Daily" ? this.store.settings.dailyTemplate.trim() : "";
     const names = [fileSlug(name), name, LEGACY_TEMPLATE[name]].filter((n) => !!n);
     const paths = own ? [own.endsWith(".md") ? own : `${own}.md`] : names.map((n) => inFolder(F.templates, `${n}.md`));
-    const f = paths.map((p) => this.file((0, import_obsidian.normalizePath)(p))).find((x) => x !== null);
+    const f = paths.map((p) => this.file((0, import_obsidian2.normalizePath)(p))).find((x) => x !== null);
     return f ? this.app.vault.read(f) : FALLBACK[name] ?? "";
   }
   async openFile(file) {
@@ -1985,7 +2132,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
     const starter = this.starterFor(path);
     const f = this.file(path) ?? (starter !== null ? await this.createNote(path, starter) : null);
     if (f) await this.openFile(f);
-    else new import_obsidian.Notice(`Could not find ${path}`);
+    else new import_obsidian2.Notice(`Could not find ${path}`);
   }
   /** Settings changed: rebuild the paths and everything drawn from them, once typing pauses. */
   scheduleApply() {
@@ -2005,7 +2152,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
   /** For the settings: where today's note is, with the current folder and name format. */
   todayPathPreview() {
     const s = this.store.settings;
-    return inFolder(cleanFolder(s.folders.daily), `${(0, import_obsidian.moment)().format(s.dailyFormat || "YYYY-MM-DD")}.md`);
+    return inFolder(cleanFolder(s.folders.daily), `${(0, import_obsidian2.moment)().format(s.dailyFormat || "YYYY-MM-DD")}.md`);
   }
   /**
    * Reads the daily-note folder, name format and template from Periodic Notes or Obsidian's Daily notes, and the
@@ -2060,7 +2207,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
     await this.ensureDaily(this.today());
     await this.refreshInbox();
     await this.refreshAll();
-    new import_obsidian.Notice("\u2714 Work OS is set up in this vault. Press Ctrl+Shift+K to start.", 8e3);
+    new import_obsidian2.Notice("\u2714 Work OS is set up in this vault. Press Ctrl+Shift+K to start.", 8e3);
   }
   async openToday() {
     await this.openFile(await this.ensureDaily(this.today()));
@@ -2076,7 +2223,7 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
     if (!inDaily && !path.startsWith(LEGACY_DAILY + "/")) return null;
     if (inDaily) {
       const rel = (F.daily ? path.slice(F.daily.length + 1) : path).replace(/\.md$/, "");
-      const m = (0, import_obsidian.moment)(rel, this.store.settings.dailyFormat, true);
+      const m = (0, import_obsidian2.moment)(rel, this.store.settings.dailyFormat, true);
       if (m.isValid()) return m.format("YYYY-MM-DD");
     }
     const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
@@ -2112,15 +2259,15 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
   }
   projects() {
     const folder = this.app.vault.getAbstractFileByPath(F.projects);
-    if (!(folder instanceof import_obsidian.TFolder)) return [];
-    return folder.children.filter((c) => c instanceof import_obsidian.TFolder).map((c) => c.name).sort();
+    if (!(folder instanceof import_obsidian2.TFolder)) return [];
+    return folder.children.filter((c) => c instanceof import_obsidian2.TFolder).map((c) => c.name).sort();
   }
   pickProject(placeholder, extra, cb) {
     new PickModal(this.app, [...extra, ...this.projects()], (x) => x, placeholder, cb).open();
   }
   /** Where the daily note for a date belongs: the daily folder + the date in the daily format (01 Journal/2026-11-19.md). */
   dailyPath(date) {
-    const name = (0, import_obsidian.moment)(date, "YYYY-MM-DD").format(this.store.settings.dailyFormat || "YYYY-MM-DD");
+    const name = (0, import_obsidian2.moment)(date, "YYYY-MM-DD").format(this.store.settings.dailyFormat || "YYYY-MM-DD");
     return inFolder(F.daily, `${name}.md`);
   }
   /** The day's note wherever it is (an older one may sit in another subfolder), else a new one from the template. */
@@ -2155,17 +2302,17 @@ Change it in Settings \u2192 Hotkeys.`, 2e4);
     }
     const removeEmpty = async (path, keep) => {
       const folder = this.app.vault.getAbstractFileByPath(path);
-      if (!(folder instanceof import_obsidian.TFolder)) return;
-      for (const c of [...folder.children]) if (c instanceof import_obsidian.TFolder) await removeEmpty(c.path, false);
+      if (!(folder instanceof import_obsidian2.TFolder)) return;
+      for (const c of [...folder.children]) if (c instanceof import_obsidian2.TFolder) await removeEmpty(c.path, false);
       const after = this.app.vault.getAbstractFileByPath(path);
-      if (keep || !(after instanceof import_obsidian.TFolder)) return;
-      if (after.children.every((c) => c instanceof import_obsidian.TFile && c.name === ".gitkeep")) await this.app.vault.delete(after, true);
+      if (keep || !(after instanceof import_obsidian2.TFolder)) return;
+      if (after.children.every((c) => c instanceof import_obsidian2.TFile && c.name === ".gitkeep")) await this.app.vault.delete(after, true);
     };
     await removeEmpty(F.daily, true);
     await removeEmpty(LEGACY_DAILY, false);
     for (const folder of LEGACY_REVIEWS) await removeEmpty(folder, false);
     await this.refreshAll();
-    new import_obsidian.Notice(`Moved ${moved} journal note${moved === 1 ? "" : "s"} into ${F.daily}.${skipped.length ? `
+    new import_obsidian2.Notice(`Moved ${moved} journal note${moved === 1 ? "" : "s"} into ${F.daily}.${skipped.length ? `
 Left in place (a note with the same date already exists): ${skipped.join(", ")}` : ""}`, 1e4);
     return moved;
   }
@@ -2246,7 +2393,7 @@ Left in place (a note with the same date already exists): ${skipped.join(", ")}`
       this.statusEl.setAttribute("aria-label", "Open the Log screen");
       if (r.target && mins >= r.target && this.goalShown !== r.start) {
         this.goalShown = r.start;
-        new import_obsidian.Notice(`\u{1F3AF} ${r.target} minutes of focus on "${r.label || r.title}". Well done!
+        new import_obsidian2.Notice(`\u{1F3AF} ${r.target} minutes of focus on "${r.label || r.title}". Well done!
 Stop now (S) to save it, or keep going.`, 15e3);
       }
     } else if (p) {
@@ -2266,7 +2413,8 @@ Stop now (S) to save it, or keep going.`, 15e3);
     this.pin = parsePin(content);
   }
   /** Writes the running timer; the paused one and the pin are kept unless new values are given. */
-  async setRunning(t, paused = this.paused, pin = this.pin) {
+  async setRunning(t, paused = this.paused, pin = this.pin, lines = "sync") {
+    const prev = this.running;
     this.running = t;
     this.paused = paused;
     this.pin = pin;
@@ -2275,7 +2423,169 @@ Stop now (S) to save it, or keep going.`, 15e3);
     const f = this.file(F.now);
     if (f) await this.app.vault.process(f, () => text);
     else await this.createNote(F.now, text);
+    if (lines === "sync") await this.syncRunningLines(prev, t);
     this.scheduleRefresh();
+    this.app.workspace.trigger(TIMER_EVENT);
+  }
+  // ---------- the running line: a session is in the note from the moment it starts ----------
+  /** Where a running timer's line goes and what it says. Same places and wording as the finished line will have. */
+  runningLines(t) {
+    const start = new Date(t.start);
+    const date = ymd(start);
+    const file = this.file(t.path);
+    const timedDaily = this.isDaily(t.path);
+    const k = kindOf(t.activity ?? (t.kind === "meeting" ? "meeting" : "work"));
+    const title = timedDaily ? k.id === "interrupt" ? "Interruption" : "General work" : file ? file.basename : t.title;
+    const project = file && !timedDaily ? this.projectOf(file) : null;
+    const what = t.label ?? "";
+    const isTask = !!file && !timedDaily;
+    const logTo = this.store.settings.logTo;
+    const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` \xB7 [[${project}]]` : ""}`;
+    const since = `${hhmm(start)}-\u2026`;
+    const goal = t.target ? ` \xB7 focus ${fmtDur(t.target)}` : "";
+    return {
+      task: isTask && logTo !== "daily" ? file : null,
+      taskLine: `- ${date} ${since} \u23F3 ${k.emoji}${what ? " " + what : ""} \xB7 running${goal} ${RUN_MARK}`,
+      date,
+      dailyLine: `- ${since} \u23F3 ${k.emoji} ${links}${what ? " \u2014 " + what : ""} \xB7 running${goal} ${RUN_MARK}`,
+      toDaily: !isTask || logTo !== "task"
+    };
+  }
+  /** Writes only when the text really changes, so sync tools and open editors are not disturbed for nothing. */
+  async editIfChanged(file, fn) {
+    const before = await this.app.vault.read(file);
+    if (fn(before) !== before) await this.edit(file, fn);
+  }
+  /** Puts the running line into the task note and/or today's note (as "Log to" says), or updates it in place. */
+  async writeRunningLines(t) {
+    const l = this.runningLines(t);
+    const top = this.store.settings.newestFirst;
+    const own = this.isDaily(t.path) ? null : this.file(t.path);
+    if (l.task) await this.editIfChanged(l.task, (c) => upsertRunningLine(c, this.logH(), l.taskLine, top));
+    else if (own) await this.editIfChanged(own, removeRunningLines);
+    const daily = l.toDaily ? await this.ensureDaily(l.date) : this.file(this.dailyPath(l.date));
+    if (daily) await this.editIfChanged(daily, (c) => l.toDaily ? upsertRunningLine(c, this.logH(), l.dailyLine, top) : removeRunningLines(c));
+  }
+  /** Removes a timer's running line from its note and its day's note. */
+  async clearRunningLines(t) {
+    for (const path of /* @__PURE__ */ new Set([t.path, this.dailyPath(ymd(new Date(t.start)))])) {
+      const f = this.file(path);
+      if (f) await this.editIfChanged(f, removeRunningLines);
+    }
+  }
+  /** Never lets a note-writing problem stop the timer itself. */
+  async safeLines(what, run) {
+    try {
+      await run();
+    } catch (e) {
+      console.error(`Work OS Logger: running line (${what})`, e);
+    }
+  }
+  // ---------- focus: check-ins at a set interval, a reward for holding focus, and a "Working on" banner ----------
+  focusWhat(r) {
+    return r.label ? this.isDaily(r.path) ? r.label : `${r.label} \xB7 ${r.title}` : this.isDaily(r.path) ? "General work" : r.title;
+  }
+  /** Every second: keeps the banner's clock live and opens a check-in when one is due. */
+  focusTick() {
+    const r = this.running;
+    this.renderBanner(r);
+    if (!r) {
+      this.nextCheck = null;
+      return;
+    }
+    const every = this.store.settings.checkInMins;
+    if (every <= 0 || r.activity === "interrupt" || r.kind === "meeting") return;
+    if (!this.nextCheck || this.nextCheck.start !== r.start) this.nextCheck = { start: r.start, at: r.start + every * 6e4 };
+    if (Date.now() < this.nextCheck.at || this.checkOpen) return;
+    this.askFocus(r);
+  }
+  askFocus(r) {
+    if (this.checkOpen) return;
+    this.checkOpen = true;
+    this.nextCheck = { start: r.start, at: Date.now() + Math.max(1, this.store.settings.checkInMins) * 6e4 };
+    const what = this.focusWhat(r);
+    if (!document.hasFocus() && typeof Notification === "function") {
+      new Notification("Focus check-in", { body: `Still on: ${what}?`, silent: false });
+    }
+    const mins = Math.max(0, Math.round((Date.now() - r.start) / 6e4));
+    new FocusCheckModal(this.app, what, mins, (a) => {
+      this.checkOpen = false;
+      void this.recordFocus(a, what);
+    }).open();
+  }
+  async recordFocus(answer, what) {
+    if (answer !== "skip") {
+      this.store.focus = tallyFocus(this.store.focus, this.today(), answer);
+      await this.save();
+    }
+    const t = this.store.focus ?? tallyFocus(null, this.today(), "skip");
+    new import_obsidian2.Notice(focusMessage(t, answer, what), answer === "held" ? 6e3 : 8e3);
+    if (answer === "park") this.captureInbox();
+    this.renderStatus();
+  }
+  pickCheckIn() {
+    const label = (m) => (m === 0 ? "Off: no check-ins" : `Every ${m} minutes`) + (m === this.store.settings.checkInMins ? "  \u2713" : "");
+    new PickModal(this.app, [...CHECK_IN_CHOICES], label, "Remind me to check my focus\u2026", (m) => {
+      void (async () => {
+        this.store.settings.checkInMins = m;
+        const r = this.running;
+        this.nextCheck = r && m > 0 ? { start: r.start, at: Date.now() + m * 6e4 } : null;
+        await this.save();
+        new import_obsidian2.Notice(m === 0 ? "Focus check-ins are off." : `\u{1F3AF} I'll ask every ${m} minutes while a timer runs.`);
+      })();
+    }).open();
+  }
+  /** The pill that says what you are on, how long, and when the next check-in comes. */
+  renderBanner(r) {
+    const show = !!r && this.store.settings.focusBanner && this.bannerHiddenFor !== r.start;
+    if (!show || !r) {
+      this.bannerEl?.remove();
+      this.bannerEl = null;
+      return;
+    }
+    if (!this.bannerEl) {
+      const el2 = document.body.createDiv({ cls: "wos-focus-banner", attr: { role: "region", "aria-label": "Current focus" } });
+      el2.createSpan({ cls: "wos-fb-dot", attr: { "aria-hidden": "true" } });
+      const main = el2.createEl("button", { cls: "wos-fb-main", attr: { "aria-label": "Open the Log screen" } });
+      main.createSpan({ cls: "wos-fb-kicker", text: "Working on" });
+      main.createSpan({ cls: "wos-fb-what" });
+      main.addEventListener("click", () => this.openQuickLog());
+      el2.createSpan({ cls: "wos-fb-time" });
+      el2.createSpan({ cls: "wos-fb-next" });
+      const check = el2.createEl("button", { cls: "wos-fb-btn", text: "\u{1F3AF}", attr: { "aria-label": "Check in now", title: "Check in now" } });
+      check.addEventListener("click", () => this.running && this.askFocus(this.running));
+      const stop = el2.createEl("button", { cls: "wos-fb-btn", text: "\u25A0", attr: { "aria-label": "Stop the timer", title: "Stop" } });
+      stop.addEventListener("click", () => void this.requestStop(false));
+      const hide = el2.createEl("button", { cls: "wos-fb-btn", text: "\xD7", attr: { "aria-label": "Hide this banner until the next timer", title: "Hide" } });
+      hide.addEventListener("click", () => {
+        this.bannerHiddenFor = this.running?.start ?? null;
+        this.renderBanner(this.running);
+      });
+      this.bannerEl = el2;
+    }
+    const el = this.bannerEl;
+    const set = (sel, text) => {
+      const x = el.querySelector(sel);
+      if (x && x.textContent !== text) x.textContent = text;
+    };
+    const elapsed = Date.now() - r.start;
+    set(".wos-fb-what", this.focusWhat(r));
+    set(".wos-fb-time", r.target ? `${clock(elapsed)} / ${clock(r.target * 6e4)}` : clock(elapsed));
+    const nc = this.nextCheck && this.nextCheck.start === r.start ? this.nextCheck.at - Date.now() : null;
+    const run = this.store.focus?.run ?? 0;
+    set(".wos-fb-next", nc !== null && nc > 0 ? `check-in ${Math.ceil(nc / 6e4)}m${run > 0 ? ` \xB7 \u{1F3AF}\xD7${run}` : ""}` : run > 0 ? `\u{1F3AF}\xD7${run}` : "");
+    el.toggleClass("is-over", !!r.target && elapsed >= r.target * 6e4);
+  }
+  async syncRunningLines(prev, t) {
+    await this.safeLines("sync", async () => {
+      if (!t) {
+        if (prev) await this.clearRunningLines(prev);
+        return;
+      }
+      if (prev && timerKey(prev) === timerKey(t)) return;
+      if (prev && (prev.start !== t.start || prev.path !== t.path)) await this.clearRunningLines(prev);
+      await this.writeRunningLines(t);
+    });
   }
   // ---------- inbox ----------
   async inboxFile() {
@@ -2284,8 +2594,8 @@ Stop now (S) to save it, or keep going.`, 15e3);
   /** Notes dropped into the Inbox folder (anything except the Inbox list itself). */
   looseNotes() {
     const folder = this.app.vault.getAbstractFileByPath(F.inboxFolder);
-    if (!(folder instanceof import_obsidian.TFolder)) return [];
-    return folder.children.filter((c) => c instanceof import_obsidian.TFile && c.extension === "md" && c.path !== F.inbox);
+    if (!(folder instanceof import_obsidian2.TFolder)) return [];
+    return folder.children.filter((c) => c instanceof import_obsidian2.TFile && c.extension === "md" && c.path !== F.inbox);
   }
   async refreshInbox() {
     const f = this.file(F.inbox);
@@ -2303,7 +2613,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     await this.edit(await this.inboxFile(), (c) => insertUnderHeading(c, INBOX_ITEMS, line));
     await this.refreshInbox();
     await this.refreshAll();
-    new import_obsidian.Notice(`\u{1F4E5} Saved to Inbox (${this.inboxCount} waiting). Back to work.`);
+    new import_obsidian2.Notice(`\u{1F4E5} Saved to Inbox (${this.inboxCount} waiting). Back to work.`);
   }
   async processInbox() {
     const f = await this.inboxFile();
@@ -2312,7 +2622,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
       ...this.looseNotes().map((n) => ({ label: `\u{1F4C4} Note: ${n.basename}`, note: n }))
     ];
     if (entries.length === 0) {
-      new import_obsidian.Notice("\u{1F4ED} Inbox is empty.");
+      new import_obsidian2.Notice("\u{1F4ED} Inbox is empty.");
       return;
     }
     const lineActions = ["Do it now (task + timer)", "Task for later", "Small to-do (Tasks list)", "Save to a project's Info & Messages", "Delete (not needed)"];
@@ -2348,7 +2658,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     await this.refreshInbox();
     await this.refreshAll();
-    if (this.inboxCount === 0) new import_obsidian.Notice("\u{1F4ED} Inbox zero! Nothing left waiting.", 6e3);
+    if (this.inboxCount === 0) new import_obsidian2.Notice("\u{1F4ED} Inbox zero! Nothing left waiting.", 6e3);
     else await this.processInbox();
   }
   /** action: 0 do now, 1 task later, 2 small to-do, 3 project info, 4 delete */
@@ -2371,14 +2681,14 @@ Stop now (S) to save it, or keep going.`, 15e3);
     await this.edit(await this.inboxFile(), (c) => removeExactLine(c, raw));
     await this.refreshInbox();
     await this.refreshAll();
-    if (this.inboxCount === 0) new import_obsidian.Notice("\u{1F4ED} Inbox zero! Nothing left waiting.", 6e3);
+    if (this.inboxCount === 0) new import_obsidian2.Notice("\u{1F4ED} Inbox zero! Nothing left waiting.", 6e3);
     else if (action !== 0) await this.processInbox();
   }
   // ---------- sample data ----------
   askRemoveSamples() {
     const yes = "Yes, remove all sample notes";
-    new PickModal(this.app, [yes, "Cancel"], (x) => x, "Remove the sample project, tasks, days and meeting?", (pick) => {
-      if (pick === yes) void this.removeSamples();
+    new PickModal(this.app, [yes, "Cancel"], (x) => x, "Remove the sample project, tasks, days and meeting?", (pick2) => {
+      if (pick2 === yes) void this.removeSamples();
     }).open();
   }
   /** Samples are notes with the property `sample: true`, plus list lines marked "(sample)". They go to the vault's trash. */
@@ -2418,7 +2728,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     await this.refreshInbox();
     await this.refreshAll();
-    new import_obsidian.Notice(`Removed ${samples.length} sample notes. They are in this vault's trash if you want them back.`, 8e3);
+    new import_obsidian2.Notice(`Removed ${samples.length} sample notes. They are in this vault's trash if you want them back.`, 8e3);
     return samples.length;
   }
   // ---------- timer ----------
@@ -2507,18 +2817,18 @@ Stop now (S) to save it, or keep going.`, 15e3);
     const r = this.running;
     if (editRunning) {
       if (!r) {
-        new import_obsidian.Notice("The timer was already stopped (maybe on your other device).");
+        new import_obsidian2.Notice("The timer was already stopped (maybe on your other device).");
         return;
       }
       const edited = { ...r, start: startMs, label: v.text };
       if (v.keepRunning) {
         await this.setRunning(edited);
-        new import_obsidian.Notice(`\u25B6 Still going: ${v.text}, since ${hhmm(new Date(startMs))}.`);
+        new import_obsidian2.Notice(`\u25B6 Still going: ${v.text}, since ${hhmm(new Date(startMs))}.`);
         return;
       }
       const end = endMs ?? Date.now();
       if (end - startMs < 6e4) {
-        new import_obsidian.Notice("Less than a minute, so nothing was saved. The timer is still running.");
+        new import_obsidian2.Notice("Less than a minute, so nothing was saved. The timer is still running.");
         return;
       }
       this.askOutcome(edited, (mark) => {
@@ -2532,7 +2842,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     const task = v.task ? this.file(v.task) : null;
     if (v.task && !task) {
-      new import_obsidian.Notice("That task note is gone. Pick another one.");
+      new import_obsidian2.Notice("That task note is gone. Pick another one.");
       return;
     }
     await this.setRunning(this.running, this.paused, task ? { path: task.path, title: task.basename } : null);
@@ -2545,7 +2855,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     const mins = Math.round((endMs - at(v.start)) / 6e4);
     if (mins < 1) {
-      new import_obsidian.Notice("Less than a minute, so nothing was saved.");
+      new import_obsidian2.Notice("Less than a minute, so nothing was saved.");
       return;
     }
     await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false);
@@ -2558,7 +2868,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     const r = this.running;
     if (r) {
       if (r.path === file.path && !opts.back) {
-        new import_obsidian.Notice(`\u25B6 Already timing "${r.title}"`);
+        new import_obsidian2.Notice(`\u25B6 Already timing "${r.title}"`);
         return;
       }
       await this.stopTimer({ quiet: true, at: opts.at });
@@ -2575,7 +2885,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     const shown = this.isDaily(file.path) ? "today's note" : file.basename;
     if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`);
-    else new import_obsidian.Notice(`\u25B6 ${opts.label || kindOf(activity).label}
+    else new import_obsidian2.Notice(`\u25B6 ${opts.label || kindOf(activity).label}
 ${shown}${opts.target ? ` \xB7 focus ${fmtDur(opts.target)}` : ""}
 Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for later.`, 7e3);
   }
@@ -2586,7 +2896,7 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
       this.app,
       heading,
       (activity, label) => void this.setActivity(activity, label, startedAt),
-      () => new import_obsidian.Notice(`\u25B6 Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`)
+      () => new import_obsidian2.Notice(`\u25B6 Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`)
     ).open();
   }
   async setActivity(activity, label, startedAt) {
@@ -2595,12 +2905,12 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     if (!r || startedAt !== void 0 && r.start !== startedAt) return;
     await this.setRunning({ ...r, activity, label: label.replace(/\s+/g, " ").trim() });
     const k = kindOf(activity);
-    new import_obsidian.Notice(`\u25B6 ${k.emoji} ${label || k.label} \xB7 ${r.title}`);
+    new import_obsidian2.Notice(`\u25B6 ${k.emoji} ${label || k.label} \xB7 ${r.title}`);
   }
   async requestStop(withNote) {
     const r = this.running;
     if (!r) {
-      new import_obsidian.Notice("No timer is running.");
+      new import_obsidian2.Notice("No timer is running.");
       return;
     }
     const at = Date.now();
@@ -2635,14 +2945,14 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     const back = r.back;
     if (!back) return;
     const yes = `Back to: ${back.title} (timer restarts)`;
-    new PickModal(this.app, [yes, "No, leave the timer stopped"], (x) => x, "Interruption logged. Go back?", (pick) => {
-      if (pick === yes) void this.resumeBack(back);
+    new PickModal(this.app, [yes, "No, leave the timer stopped"], (x) => x, "Interruption logged. Go back?", (pick2) => {
+      if (pick2 === yes) void this.resumeBack(back);
     }).open();
   }
   async resumeBack(back) {
     const f = this.file(back.path);
     if (!f) {
-      new import_obsidian.Notice(`Could not find "${back.title}" any more.`);
+      new import_obsidian2.Notice(`Could not find "${back.title}" any more.`);
       return;
     }
     await this.openFile(f);
@@ -2652,7 +2962,7 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     await this.loadRunning();
     const r = this.running;
     if (!r?.back) {
-      new import_obsidian.Notice("Nothing was paused by an interruption. To pick any task: Menu \u2192 R.");
+      new import_obsidian2.Notice("Nothing was paused by an interruption. To pick any task: Menu \u2192 R.");
       return;
     }
     const back = r.back;
@@ -2681,7 +2991,7 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     if (r) await this.stopTimer({ at, quiet: true });
     const daily = await this.ensureDaily(ymd(new Date(at)));
     await this.setRunning({ path: daily.path, title: "Interruption", start: at, kind: "work", activity: "interrupt", label: type, back });
-    new import_obsidian.Notice(`\u26A1 ${type}: the clock is running.${back ? `
+    new import_obsidian2.Notice(`\u26A1 ${type}: the clock is running.${back ? `
 "${back.title}" is waiting. Press Stop when you are done to go back.` : "\nPress Stop when you are done."}`, 9e3);
     new PromptModal(this.app, `${type}: who, or what about? (you can skip)`, (v) => {
       if (v) void this.setActivity("interrupt", `${type} \xB7 ${v}`, at);
@@ -2692,9 +3002,9 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     const NEW = "\u2795 New task (type a name)";
     const current = this.running?.path;
     const tasks = this.openTasks().filter((f) => f.path !== current);
-    new PickModal(this.app, [NEW, ...tasks], (x) => typeof x === "string" ? x : x.basename, "Switch to which task?", (pick) => {
-      if (typeof pick !== "string") {
-        void this.switchTo(pick);
+    new PickModal(this.app, [NEW, ...tasks], (x) => typeof x === "string" ? x : x.basename, "Switch to which task?", (pick2) => {
+      if (typeof pick2 !== "string") {
+        void this.switchTo(pick2);
         return;
       }
       new PromptModal(this.app, "Urgent task (start with a verb)", (raw) => {
@@ -2730,17 +3040,20 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
     const start = now - mins * 6e4;
     const r = this.running;
     let skipped = "";
-    if (r) {
-      await this.setRunning({ ...r, start: now });
+    const resumed = r ? { ...r, start: now } : null;
+    if (r && resumed) {
+      await this.setRunning(resumed, this.paused, this.pin, "keep");
       const before = r.start < start ? toMins(start - r.start) : 0;
       if (before > this.store.settings.capMins) skipped = `
 The timer on "${r.title}" had run ${fmtDur(before)} before that, which was not logged. Use Menu \u2192 L if it was real.`;
-      else if (before >= 1) await this.logSession(r, before, "", true);
+      else if (before >= 1) await this.logSession(r, before, "", true, "", true);
+      if (before < 1 || skipped) await this.safeLines("log past", () => this.clearRunningLines(r));
     }
     const daily = await this.ensureDaily(ymd(new Date(start)));
     const label = text ? `${type} \xB7 ${text}` : type;
     await this.logSession({ path: daily.path, title: "Interruption", start, kind: "work", activity: "interrupt", label }, mins, "", false);
-    if (r) new import_obsidian.Notice(`\u25B6 Still timing "${r.title}" from now.${skipped}`, skipped ? 15e3 : 6e3);
+    if (resumed) await this.safeLines("log past", () => this.writeRunningLines(resumed));
+    if (r) new import_obsidian2.Notice(`\u25B6 Still timing "${r.title}" from now.${skipped}`, skipped ? 15e3 : 6e3);
   }
   // ---------- jot: a time-stamped line while working ----------
   /** Menu → J: a diary line with the time, e.g. "3:00 ate lunch". The timer is not touched. */
@@ -2790,7 +3103,7 @@ The timer on "${r.title}" had run ${fmtDur(before)} before that, which was not l
       if (toDaily) await this.edit(daily, (c) => insertUnderHeading(c, heading, dailyLine, top));
     } catch (e) {
       console.error("Work OS Logger: jot", e);
-      new import_obsidian.Notice("Could not write the note. Nothing was saved. Try again.", 1e4);
+      new import_obsidian2.Notice("Could not write the note. Nothing was saved. Try again.", 1e4);
       return;
     }
     const taskName = task && toTask ? `"${task.basename}"` : "";
@@ -2805,7 +3118,7 @@ The timer on "${r.title}" had run ${fmtDur(before)} before that, which was not l
     const r = this.running;
     if (r) return this.pause(r);
     if (this.paused) return this.continuePaused();
-    new import_obsidian.Notice("Nothing to pause. Start a timer first (Menu \u2192 S, T or R).");
+    new import_obsidian2.Notice("Nothing to pause. Start a timer first (Menu \u2192 S, T or R).");
   }
   async pause(r) {
     const at = Date.now();
@@ -2814,7 +3127,7 @@ The timer on "${r.title}" had run ${fmtDur(before)} before that, which was not l
       if (logMins === null) await this.setRunning(null);
       else await this.stopTimer({ mins: logMins, at, quiet: true });
       await this.setRunning(null, { ...r, start: at });
-      new import_obsidian.Notice(`\u23F8 Paused: ${r.title}${logMins ? ` \xB7 ${fmtDur(logMins)} logged` : ""}.
+      new import_obsidian2.Notice(`\u23F8 Paused: ${r.title}${logMins ? ` \xB7 ${fmtDur(logMins)} logged` : ""}.
 Menu \u2192 C (or the pause button) continues it.`, 8e3);
     };
     if (mins > this.store.settings.capMins) {
@@ -2829,7 +3142,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     const f = this.file(p.path);
     if (!f) {
       await this.setRunning(this.running, null);
-      new import_obsidian.Notice(`Could not find "${p.title}" any more, so the pause was cleared.`);
+      new import_obsidian2.Notice(`Could not find "${p.title}" any more, so the pause was cleared.`);
       return;
     }
     if (!this.isDaily(f.path)) await this.openFile(f);
@@ -2837,19 +3150,20 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
   }
   async discard() {
     await this.setRunning(null);
-    new import_obsidian.Notice("Timer cleared. Nothing logged.");
+    new import_obsidian2.Notice("Timer cleared. Nothing logged.");
   }
   async stopTimer(opts = {}) {
     const r = this.running;
     if (!r) return;
     const end = opts.at ?? Date.now();
     const mins = opts.mins ?? toMins(end - r.start);
-    await this.setRunning(null);
+    await this.setRunning(null, this.paused, this.pin, "keep");
     if (mins < 1) {
-      if (!opts.quiet) new import_obsidian.Notice("Less than 15 seconds. Nothing logged.");
+      await this.safeLines("stop", () => this.clearRunningLines(r));
+      if (!opts.quiet) new import_obsidian2.Notice("Less than 15 seconds. Nothing logged.");
       return;
     }
-    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "");
+    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true);
   }
   /** Menu → E: log the step that just ended, keep the clock going, ask what comes next. */
   async stepDone() {
@@ -2858,7 +3172,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     if (!r) {
       const f = this.pinnedFile() ?? this.app.workspace.getActiveFile();
       if (!f) {
-        new import_obsidian.Notice("No timer is running and no note is open. Open your task (Menu \u2192 R) or make one (Menu \u2192 T).", 9e3);
+        new import_obsidian2.Notice("No timer is running and no note is open. Open your task (Menu \u2192 R) or make one (Menu \u2192 T).", 9e3);
         return;
       }
       this.beginTask(f);
@@ -2873,17 +3187,19 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     await this.loadRunning();
     const cur = this.running;
     if (!cur || cur.path !== r.path || cur.start !== r.start) {
-      new import_obsidian.Notice("The timer was changed meanwhile (maybe on your other device). Nothing logged.");
+      new import_obsidian2.Notice("The timer was changed meanwhile (maybe on your other device). Nothing logged.");
       return false;
     }
     const mins = toMins(endAt - r.start);
     if (mins < 1) {
-      new import_obsidian.Notice("Less than 15 seconds since this step started, so nothing was logged. The timer keeps going.", 8e3);
+      new import_obsidian2.Notice("Less than 15 seconds since this step started, so nothing was logged. The timer keeps going.", 8e3);
       return false;
     }
     const doLog = async (m) => {
-      await this.setRunning({ ...r, start: endAt, label: "" });
-      if (m !== null) await this.logSession({ ...r, start: endAt - m * 6e4 }, m, "", false);
+      const next = { ...r, start: endAt, label: "" };
+      await this.setRunning(next, this.paused, this.pin, "keep");
+      if (m !== null) await this.logSession({ ...r, start: endAt - m * 6e4 }, m, "", false, "", true);
+      await this.safeLines("next step", () => this.writeRunningLines(next));
     };
     if (mins > this.store.settings.capMins) {
       new ForgotModal(this.app, r.title, mins, (picked) => void doLog(picked).then(() => this.askActivity("What are you doing next?"))).open();
@@ -2928,7 +3244,8 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     }
     this.dayCache.delete(daily.path);
   }
-  async logSession(r, mins, rawNote, quiet, mark = "") {
+  /** With replaceRunning, the finished line takes the place of the timer's running line (added at start). */
+  async logSession(r, mins, rawNote, quiet, mark = "", replaceRunning = false) {
     const start = new Date(r.start);
     const end = new Date(r.start + mins * 6e4);
     const date = ymd(start);
@@ -2951,9 +3268,10 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     const taskPath = file && toTask ? file.path : null;
     const before = await this.loadDays();
     let dailyAt = this.dailyPath(date);
+    const put = (line) => (c) => replaceRunning ? upsertRunningLine(c, this.logH(), line, s.settings.newestFirst) : insertUnderHeading(c, this.logH(), line, s.settings.newestFirst);
     try {
       if (file && taskPath) {
-        await this.edit(file, (c) => insertUnderHeading(c, this.logH(), taskLine, this.store.settings.newestFirst));
+        await this.edit(file, put(taskLine));
         const spent = sumTimeLog(await this.app.vault.read(file), this.logHeadings());
         await this.app.fileManager.processFrontMatter(file, (m) => {
           m.actual_mins = spent;
@@ -2963,12 +3281,13 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
       if (toDaily) {
         const daily = await this.ensureDaily(date);
         dailyAt = daily.path;
-        await this.edit(daily, (c) => insertUnderHeading(c, this.logH(), dailyLine, this.store.settings.newestFirst));
+        await this.edit(daily, put(dailyLine));
         await this.stampDaily(daily);
       }
+      if (replaceRunning) await this.clearRunningLines(r);
     } catch (e) {
       console.error("Work OS Logger: writing log", e);
-      new import_obsidian.Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 1e4);
+      new import_obsidian2.Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 1e4);
       return;
     }
     s.lastLog = { date, mins, title, taskPath, taskLine, dailyPath: dailyAt, dailyLine: toDaily ? dailyLine : "" };
@@ -3000,7 +3319,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
   async undoLast() {
     const l = this.store.lastLog;
     if (!l) {
-      new import_obsidian.Notice("Nothing to undo on this device.");
+      new import_obsidian2.Notice("Nothing to undo on this device.");
       return;
     }
     const task = l.taskPath ? this.file(l.taskPath) : null;
@@ -3019,7 +3338,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     this.store.lastLog = null;
     await this.save();
     await this.refreshAll();
-    new import_obsidian.Notice(`\u21A9 Removed: ${fmtDur(l.mins)} on ${l.title}`);
+    new import_obsidian2.Notice(`\u21A9 Removed: ${fmtDur(l.mins)} on ${l.title}`);
   }
   // ---------- pinned task and where to log ----------
   /** The pinned task's note, if it still exists. */
@@ -3034,14 +3353,14 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
   setDatePriority() {
     const isTask = (f) => !!f && this.fm(f).type === "task";
     const timed = this.running ? this.file(this.running.path) : null;
-    const pick = [timed, this.pinnedFile(), this.app.workspace.getActiveFile()].find(isTask);
-    if (pick) {
-      this.askDatePriority(pick);
+    const pick2 = [timed, this.pinnedFile(), this.app.workspace.getActiveFile()].find(isTask);
+    if (pick2) {
+      this.askDatePriority(pick2);
       return;
     }
     const tasks = this.openTasks();
     if (tasks.length === 0) {
-      new import_obsidian.Notice("No open task notes. Menu \u2192 T makes one.");
+      new import_obsidian2.Notice("No open task notes. Menu \u2192 T makes one.");
       return;
     }
     new PickModal(this.app, tasks, (f) => `${this.prioEmoji(f)}${f.basename}`, "Set date & priority for which task?", (f) => this.askDatePriority(f)).open();
@@ -3075,7 +3394,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
         new PromptModal(this.app, "Date: 2026-12-01, today, tomorrow or +3 (days from today)", (raw) => {
           const date = parseDateInput(raw, today);
           if (date) void this.writeDatePriority(file, p.value, date);
-          else new import_obsidian.Notice(`"${raw}" is not a date I understand. Nothing was changed.`);
+          else new import_obsidian2.Notice(`"${raw}" is not a date I understand. Nothing was changed.`);
         }).open();
       }).open();
     }).open();
@@ -3087,7 +3406,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     });
     const p = PRIORITIES.find((x) => x.id === priority);
     const parts = [priority === "keep" ? "" : p ? `${p.emoji} ${p.label}` : "no priority", due === "keep" ? "" : due ? `\u{1F4C5} ${due}` : "no date"].filter(Boolean);
-    new import_obsidian.Notice(`${file.basename}: ${parts.join(" \xB7 ") || "unchanged"}`);
+    new import_obsidian2.Notice(`${file.basename}: ${parts.join(" \xB7 ") || "unchanged"}`);
     this.scheduleListRefresh();
   }
   // ---------- tasks ----------
@@ -3176,7 +3495,7 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
   resumeTask() {
     const tasks = this.openTasks();
     if (tasks.length === 0) {
-      new import_obsidian.Notice("No open tasks. Open the menu and press T to make one.");
+      new import_obsidian2.Notice("No open tasks. Open the menu and press T to make one.");
       return;
     }
     const label = (f) => {
@@ -3194,7 +3513,7 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
   async finishTask() {
     const file = this.app.workspace.getActiveFile();
     if (!file || this.fm(file).type !== "task") {
-      new import_obsidian.Notice("Open the task note you finished first (Menu \u2192 R lists your open tasks).");
+      new import_obsidian2.Notice("Open the task note you finished first (Menu \u2192 R lists your open tasks).");
       return;
     }
     await this.finishTaskFile(file);
@@ -3203,7 +3522,7 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
     if (this.running?.path === file.path) await this.stopTimer({ quiet: true });
     if (this.pin?.path === file.path) {
       await this.setRunning(this.running, this.paused, null);
-      new import_obsidian.Notice(`\u{1F4CC} Pin cleared: "${file.basename}" is finished.`);
+      new import_obsidian2.Notice(`\u{1F4CC} Pin cleared: "${file.basename}" is finished.`);
     }
     const date = this.today();
     await this.app.fileManager.processFrontMatter(file, (m) => {
@@ -3223,16 +3542,16 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
     let weekDone = 0;
     for (const [d, v] of Object.entries(days)) if (d >= ws) weekDone += v.done.length;
     if (!days[date]?.done.includes(name)) weekDone += 1;
-    new import_obsidian.Notice(`\u2705 Finished: ${name}
+    new import_obsidian2.Notice(`\u2705 Finished: ${name}
 ${weekDone} task${weekDone === 1 ? "" : "s"} finished this week.
 Last step: fill "Explain it" (5 short lines).`, 8e3);
   }
   // ---------- meetings ----------
   startMeeting() {
     const series = [...this.store.settings.meetingSeries, OTHER];
-    new PickModal(this.app, series, (x) => x, "Which meeting?", (pick) => {
-      if (pick === OTHER) new PromptModal(this.app, "Meeting name", (v) => void this.createMeeting(safeName(v))).open();
-      else void this.createMeeting(pick);
+    new PickModal(this.app, series, (x) => x, "Which meeting?", (pick2) => {
+      if (pick2 === OTHER) new PromptModal(this.app, "Meeting name", (v) => void this.createMeeting(safeName(v))).open();
+      else void this.createMeeting(pick2);
     }).open();
   }
   async createMeeting(series) {
@@ -3244,8 +3563,8 @@ Last step: fill "Explain it" (5 short lines).`, 8e3);
     let previous = "none (first one)";
     let carryover = "- none";
     const folder = this.app.vault.getAbstractFileByPath(F.meetings);
-    if (folder instanceof import_obsidian.TFolder && !this.file(path)) {
-      const prev = folder.children.filter((c) => c instanceof import_obsidian.TFile && (c.basename.endsWith(`_${fileSlug(series)}`) || c.basename.endsWith(` ${series}`)) && c.basename.slice(0, 10) < date).sort((a, b) => a.basename < b.basename ? 1 : -1)[0];
+    if (folder instanceof import_obsidian2.TFolder && !this.file(path)) {
+      const prev = folder.children.filter((c) => c instanceof import_obsidian2.TFile && (c.basename.endsWith(`_${fileSlug(series)}`) || c.basename.endsWith(` ${series}`)) && c.basename.slice(0, 10) < date).sort((a, b) => a.basename < b.basename ? 1 : -1)[0];
       if (prev) {
         previous = `[[${prev.basename}]]`;
         const open = (await this.app.vault.read(prev)).split("\n").filter((l) => /^\s*- \[ \] \S/.test(l));
@@ -3277,7 +3596,7 @@ Last step: fill "Explain it" (5 short lines).`, 8e3);
       await this.edit(index, (c) => c.includes(link) ? c : insertUnderHeading(c, "## Active", link));
     }
     await this.openFile(home);
-    new import_obsidian.Notice(`Project "${name}" created with Info, Learning Notes, Explain It and Tasks.`);
+    new import_obsidian2.Notice(`Project "${name}" created with Info, Learning Notes, Explain It and Tasks.`);
   }
   async captureClipboard() {
     let text = "";
@@ -3286,7 +3605,7 @@ Last step: fill "Explain it" (5 short lines).`, 8e3);
     } catch {
     }
     if (!text) {
-      new import_obsidian.Notice("Nothing copied (or Obsidian cannot read the clipboard). Copy the message or answer first.");
+      new import_obsidian2.Notice("Nothing copied (or Obsidian cannot read the clipboard). Copy the message or answer first.");
       return;
     }
     const sources = ["Message or chat", "AI answer (check before trusting)", "Email", "Document or web page", "Meeting", "Other"];
@@ -3366,7 +3685,7 @@ ${quoted}`));
       copied = true;
     } catch {
     }
-    new import_obsidian.Notice(copied ? "Status copied. Paste it into your chat." : "Status written into today's note (could not reach the clipboard).");
+    new import_obsidian2.Notice(copied ? "Status copied. Paste it into your chat." : "Status written into today's note (could not reach the clipboard).");
   }
   async weeklyReport() {
     const ws = weekStart(this.today());
@@ -3376,17 +3695,17 @@ ${quoted}`));
     const block = buildWeekBlock(await this.loadDays(), ws);
     await this.edit(file, (c) => replaceAutoBlock(c, "week", block));
     await this.openFile(file);
-    new import_obsidian.Notice("Weekly report updated with this week's numbers.");
+    new import_obsidian2.Notice("Weekly report updated with this week's numbers.");
   }
 };
-var FolderSuggest = class extends import_obsidian.AbstractInputSuggest {
+var FolderSuggest = class extends import_obsidian2.AbstractInputSuggest {
   constructor(app, input) {
     super(app, input);
     this.input = input;
   }
   getSuggestions(query) {
     const q = query.toLowerCase();
-    return this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian.TFolder && !f.isRoot() && f.path.toLowerCase().includes(q)).slice(0, 50);
+    return this.app.vault.getAllLoadedFiles().filter((f) => f instanceof import_obsidian2.TFolder && !f.isRoot() && f.path.toLowerCase().includes(q)).slice(0, 50);
   }
   renderSuggestion(folder, el) {
     el.setText(folder.path);
@@ -3397,7 +3716,7 @@ var FolderSuggest = class extends import_obsidian.AbstractInputSuggest {
     this.close();
   }
 };
-var NoteSuggest = class extends import_obsidian.AbstractInputSuggest {
+var NoteSuggest = class extends import_obsidian2.AbstractInputSuggest {
   constructor(app, input) {
     super(app, input);
     this.input = input;
@@ -3415,7 +3734,7 @@ var NoteSuggest = class extends import_obsidian.AbstractInputSuggest {
     this.close();
   }
 };
-var LoggerSettings = class extends import_obsidian.PluginSettingTab {
+var LoggerSettings = class extends import_obsidian2.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -3428,38 +3747,38 @@ var LoggerSettings = class extends import_obsidian.PluginSettingTab {
       await this.plugin.save();
       if (refresh) this.plugin.scheduleApply();
     };
-    new import_obsidian.Setting(containerEl).setName("Use Work OS in this vault").setDesc("Detect reads your Daily notes / Periodic Notes / Templates settings. Set up makes the folders and the few notes Work OS needs (nothing existing is changed).").addButton(
+    new import_obsidian2.Setting(containerEl).setName("Use Work OS in this vault").setDesc("Detect reads your Daily notes / Periodic Notes / Templates settings. Set up makes the folders and the few notes Work OS needs (nothing existing is changed).").addButton(
       (b) => b.setButtonText("Detect from this vault").onClick(async () => {
         const found = await this.plugin.detectFromVault();
-        new import_obsidian.Notice(found ? `Found: ${found}` : "Nothing to detect. Fill in the folders below.", 8e3);
+        new import_obsidian2.Notice(found ? `Found: ${found}` : "Nothing to detect. Fill in the folders below.", 8e3);
         this.display();
       })
     ).addButton((b) => b.setButtonText("Set up this vault").setCta().onClick(() => void this.plugin.setUpVault()));
-    new import_obsidian.Setting(containerEl).setName("Daily notes").setHeading();
+    new import_obsidian2.Setting(containerEl).setName("Daily notes").setHeading();
     this.folder(containerEl, "Daily notes folder", "Where one note per day lives.", "daily", changed);
     const preview = () => `Today's note: ${this.plugin.todayPathPreview()}`;
-    const fmt = new import_obsidian.Setting(containerEl).setName("Daily note name").setDesc(preview()).addText(
+    const fmt = new import_obsidian2.Setting(containerEl).setName("Daily note name").setDesc(preview()).addText(
       (t) => t.setPlaceholder("YYYY-MM-DD").setValue(s.dailyFormat).onChange(async (v) => {
         s.dailyFormat = v.trim() || "YYYY-MM-DD";
         fmt.setDesc(preview());
         await changed();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Daily note template").setDesc('Leave empty to use "Daily" in the templates folder.').addText((t) => {
+    new import_obsidian2.Setting(containerEl).setName("Daily note template").setDesc('Leave empty to use "Daily" in the templates folder.').addText((t) => {
       new NoteSuggest(this.app, t.inputEl);
       t.setPlaceholder("90 Templates/Daily").setValue(s.dailyTemplate).onChange(async (v) => {
         s.dailyTemplate = v.trim();
         await changed(false);
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Logs").setHeading();
-    new import_obsidian.Setting(containerEl).setName("Time log heading").setDesc("Time lines are written under this heading in task and daily notes. Any level: ## Time Log, ### \u23F1 Log. Lines under the old ## Time Log still count.").addText(
+    new import_obsidian2.Setting(containerEl).setName("Logs").setHeading();
+    new import_obsidian2.Setting(containerEl).setName("Time log heading").setDesc("Time lines are written under this heading in task and daily notes. Any level: ## Time Log, ### \u23F1 Log. Lines under the old ## Time Log still count.").addText(
       (t) => t.setPlaceholder(TIME_LOG).setValue(s.logHeading).onChange(async (v) => {
         s.logHeading = v;
         await changed();
       })
     );
-    new import_obsidian.Setting(containerEl).setName(`${QUICK_LOG} (Ctrl+Shift+J) writes under`).setDesc(`Time log (default): one timeline per day, with ${QUICK_MARK} lines between the timed sessions. They are never counted as time.`).addDropdown((d) => {
+    new import_obsidian2.Setting(containerEl).setName(`${QUICK_LOG} (Ctrl+Shift+J) writes under`).setDesc(`Time log (default): one timeline per day, with ${QUICK_MARK} lines between the timed sessions. They are never counted as time.`).addDropdown((d) => {
       d.addOption("log", "The time log heading");
       d.addOption("notes", "The notes heading");
       d.setValue(s.quickUnder).onChange(async (v) => {
@@ -3467,28 +3786,28 @@ var LoggerSettings = class extends import_obsidian.PluginSettingTab {
         await changed(false);
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Notes heading").setDesc(`Used by ${QUICK_LOG} when it is set to write under the notes heading.`).addText(
+    new import_obsidian2.Setting(containerEl).setName("Notes heading").setDesc(`Used by ${QUICK_LOG} when it is set to write under the notes heading.`).addText(
       (t) => t.setPlaceholder(JOTS).setValue(s.notesHeading).onChange(async (v) => {
         s.notesHeading = v;
         await changed(false);
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Newest at the top").setDesc("Off: new lines go at the bottom of the section. On: right under the heading.").addToggle(
+    new import_obsidian2.Setting(containerEl).setName("Newest at the top").setDesc("Off: new lines go at the bottom of the section. On: right under the heading.").addToggle(
       (t) => t.setValue(s.newestFirst).onChange(async (v) => {
         s.newestFirst = v;
         await changed(false);
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Write to").setDesc("For work on a task. Also on the Start screen. Work with no task always goes to the daily note.").addDropdown((d) => {
+    new import_obsidian2.Setting(containerEl).setName("Write to").setDesc("For work on a task. Also on the Start screen. Work with no task always goes to the daily note.").addDropdown((d) => {
       for (const o of LOG_TO) d.addOption(o.id, o.label);
       d.setValue(s.logTo).onChange(async (v) => {
-        const pick = LOG_TO.find((o) => o.id === v);
-        if (!pick) return;
-        s.logTo = pick.id;
+        const pick2 = LOG_TO.find((o) => o.id === v);
+        if (!pick2) return;
+        s.logTo = pick2.id;
         await changed(false);
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Folders").setHeading();
+    new import_obsidian2.Setting(containerEl).setName("Folders").setHeading();
     this.folder(containerEl, "Tasks folder", "Tasks.md, All_Tasks.md, and task notes with no project (in its Tasks folder). Put the projects folder inside it to keep all work in one place.", "tasks", changed);
     this.folder(containerEl, "Projects folder", "One folder per project.", "projects", changed);
     this.folder(containerEl, "Templates folder", "Daily, Task Note, Meeting, Project\u2026 Built-in ones are used when a template is missing.", "templates", changed);
@@ -3498,8 +3817,8 @@ var LoggerSettings = class extends import_obsidian.PluginSettingTab {
     this.folder(containerEl, "Meetings folder", "", "meetings", changed);
     this.folder(containerEl, "Archive folder", "", "archive", changed);
     containerEl.createEl("p", { cls: "setting-item-description", text: "Changing a folder does not move notes that are already there." });
-    new import_obsidian.Setting(containerEl).setName("Goals").setHeading();
-    const num = (name, desc, get, set) => new import_obsidian.Setting(containerEl).setName(name).setDesc(desc).addText((t) => {
+    new import_obsidian2.Setting(containerEl).setName("Goals").setHeading();
+    const num = (name, desc, get, set) => new import_obsidian2.Setting(containerEl).setName(name).setDesc(desc).addText((t) => {
       t.inputEl.type = "number";
       t.inputEl.min = "1";
       t.setValue(String(get())).onChange(async (v) => {
@@ -3512,13 +3831,26 @@ var LoggerSettings = class extends import_obsidian.PluginSettingTab {
     });
     num("Daily goal (minutes)", "Logged minutes that fill the daily bar.", () => s.dailyGoalMins, (n) => s.dailyGoalMins = n);
     num("Forgotten-timer check (minutes)", "If one session is longer than this, you are asked what to keep.", () => s.capMins, (n) => s.capMins = n);
-    new import_obsidian.Setting(containerEl).setName("Weekends do not break the streak").addToggle(
+    new import_obsidian2.Setting(containerEl).setName("Focus check-in").setDesc('While a timer runs, ask "Still focused?" this often. Focused answers in a row build a run.').addDropdown((d) => {
+      for (const m of CHECK_IN_CHOICES) d.addOption(String(m), m === 0 ? "Off" : `Every ${m} minutes`);
+      d.setValue(String(s.checkInMins)).onChange(async (v) => {
+        s.checkInMins = parseInt(v, 10) || 0;
+        await changed();
+      });
+    });
+    new import_obsidian2.Setting(containerEl).setName('"Working on" banner').setDesc("A small bar that shows what you are timing, the clock and the next check-in.").addToggle(
+      (t) => t.setValue(s.focusBanner).onChange(async (v) => {
+        s.focusBanner = v;
+        await changed();
+      })
+    );
+    new import_obsidian2.Setting(containerEl).setName("Weekends do not break the streak").addToggle(
       (t) => t.setValue(s.skipWeekends).onChange(async (v) => {
         s.skipWeekends = v;
         await changed();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Recurring meetings").setDesc("One name per line. These appear when you start a meeting.").addTextArea(
+    new import_obsidian2.Setting(containerEl).setName("Recurring meetings").setDesc("One name per line. These appear when you start a meeting.").addTextArea(
       (t) => t.setValue(s.meetingSeries.join("\n")).onChange(async (v) => {
         s.meetingSeries = v.split("\n").map((x) => safeName(x)).filter(Boolean);
         await changed(false);
@@ -3527,7 +3859,7 @@ var LoggerSettings = class extends import_obsidian.PluginSettingTab {
   }
   folder(el, name, desc, key, changed) {
     const s = this.plugin.store.settings;
-    new import_obsidian.Setting(el).setName(name).setDesc(desc).addText((t) => {
+    new import_obsidian2.Setting(el).setName(name).setDesc(desc).addText((t) => {
       new FolderSuggest(this.app, t.inputEl);
       t.setPlaceholder(DEFAULT_FOLDERS[key] || "(vault root)").setValue(s.folders[key]).onChange(async (v) => {
         s.folders[key] = cleanFolder(v);

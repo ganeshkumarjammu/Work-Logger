@@ -187,6 +187,32 @@ export function insertUnderHeading(content: string, heading: string, line: strin
   return lines.join("\n");
 }
 
+/**
+ * Marks the one "still running" time-log line. An Obsidian comment, so it is hidden when reading. The line has no
+ * [mins:: N], so no total ever counts it; Stop turns it into the finished line in the same place.
+ */
+export const RUN_MARK = "%%wos-run%%";
+
+/** Puts `line` where the running line already is, or adds it under `heading` if there is none. */
+export function upsertRunningLine(content: string, heading: string, line: string, atTop = false): string {
+  const lines = content.split("\n");
+  const i = lines.findIndex((l) => l.includes(RUN_MARK));
+  if (i === -1) return insertUnderHeading(content, heading, line, atTop);
+  const cr = lines[i].endsWith("\r") ? "\r" : "";
+  if (lines[i] === line + cr) return content;
+  lines[i] = line + cr;
+  return lines.join("\n");
+}
+
+/** Takes every running line out (a timer that was discarded, or moved to another note). */
+export function removeRunningLines(content: string): string {
+  if (!content.includes(RUN_MARK)) return content;
+  return content
+    .split("\n")
+    .filter((l) => !l.includes(RUN_MARK))
+    .join("\n");
+}
+
 /** Replaces the text between %% key:start %% and %% key:end %% (Obsidian comments, hidden when reading); appends the block if missing. */
 export function replaceAutoBlock(content: string, key: string, body: string): string {
   const s = `%% ${key}:start %%`;

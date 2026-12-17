@@ -1,0 +1,16 @@
+{
+  "includeFolders": [],
+  "excludeFolders": [".trash", "90_Templates", "99_Archive", "00_Home"],
+  "projectsFolder": "03_Projects",
+  "taskNoteTag": "task",
+  "noteVocab": "workos",
+  "ignoreHeadings": ["Shutdown", "Habits", "Clean-up"],
+  "ignoreNoteTypes": ["project-learning", "project-explain"],
+  "doneDays": 7,
+  "wipLimit": 3,
+  "dailyTarget": 3,
+  "celebrate": true,
+  "inboxFile": "04_Tasks/Tasks.md",
+  "inboxHeading": "## Next (this week)",
+  "fieldFormat": "emoji"
+}
