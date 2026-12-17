@@ -311,6 +311,7 @@ export class TaskHubView extends ItemView {
       next.createSpan({ cls: "th-label", text: "Working on" });
       next.createEl("strong", { text: cur.label || cur.title });
       next.createSpan({ cls: "th-chip th-chip-timing", text: `Timing · ${elapsed(cur.start)}`, attr: { "data-th-since": String(cur.start) } });
+      if (cur.intent) next.createEl("p", { cls: "th-m-intent", text: `🎯 Intention: ${cur.intent}` });
       const stop = next.createEl("button", { cls: "th-btn", attr: { "aria-label": "Stop the timer" } });
       setIcon(stop.createSpan({ cls: "th-icon", attr: { "aria-hidden": "true" } }), "square");
       stop.createSpan({ text: "Stop" });
@@ -491,6 +492,7 @@ export class TaskHubView extends ItemView {
 
     const meta = card.createDiv({ cls: "th-meta" });
     if (timing && cur) meta.createSpan({ cls: "th-chip th-chip-timing", text: `Timing · ${elapsed(cur.start)}`, attr: { "data-th-since": String(cur.start) } });
+    if (timing && cur?.intent) card.createEl("p", { cls: "th-card-intent", text: `🎯 ${cur.intent}` });
     const pri = meta.createEl("button", {
       cls: `th-chip th-chip-pri th-pri-${task.priority}`,
       text: task.priority === "none" ? "Priority" : PRIORITIES[task.priority].label,

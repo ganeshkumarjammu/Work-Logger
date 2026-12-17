@@ -10,7 +10,7 @@ import {
   parseDateInput, nextWeekday, addDays, OUTCOMES, countOutcomes, asHeading, DEFAULT_LOG_HEADING, leadingTime,
   RUN_MARK, upsertRunningLine, removeRunningLines,
 } from "./core";
-import { CHECK_IN_CHOICES, FocusCheckModal, clock, focusMessage, tallyFocus, type FocusAnswer, type FocusTally } from "./focus";
+import { CHECK_IN_CHOICES, FocusCheckModal, IntentionModal, clock, focusMessage, tallyFocus, type FocusAnswer, type FocusTally } from "./focus";
 
 /** How the running-line sync treats a timer change. "keep" leaves the notes alone (the caller writes them). */
 type LineSync = "sync" | "keep";
@@ -18,7 +18,10 @@ type LineSync = "sync" | "keep";
 /** Fired on the workspace whenever the timer starts, stops or changes, so other plugins (Task Hub) can redraw. */
 export const TIMER_EVENT = "work-os:timer";
 
-const timerKey = (t: Timer): string => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0].join("|");
+/** "what · 🎯 intention" for a time-log line. Written after " — " in the daily note so the task name stays first. */
+const withIntent = (what: string, intent?: string): string => [what, intent ? `🎯 ${intent}` : ""].filter(Boolean).join(" · ");
+
+const timerKey = (t: Timer): string => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0, t.intent ?? ""].join("|");
 import {
   AddTaskState, AddTaskValues, JotState, JotValues, MenuItem, SessionState, SessionValues, TaskGroup, TaskRow,
   renderActivity, renderAddTask, renderJot, renderMenu, renderScore, renderSession, renderTaskList,
@@ -220,7 +223,7 @@ const INTERRUPT_TYPES = ["📞 A call", "💬 A message", "🤝 A person", "⚡ 
 /** What "go back to" should point at when this timer is set aside. */
 function backOf(r: Timer): Back | null {
   if (r.activity === "interrupt") return r.back ?? null;
-  return { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "" };
+  return { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "", intent: r.intent ?? "" };
 }
 
 const DEFAULTS: Settings = {
@@ -591,9 +594,9 @@ export default class WorkOSLogger extends Plugin {
   readonly api = {
     version: 1,
     /** What is being timed now, or null. */
-    current: (): { path: string; title: string; label: string; start: number } | null => {
+    current: (): { path: string; title: string; label: string; start: number; intent: string } | null => {
       const r = this.running;
-      return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start } : null;
+      return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start, intent: r.intent ?? "" } : null;
     },
     /** Times a task note; with path null, times today's note with the label (a checkbox task has no note of its own). */
     start: async (path: string | null, label: string): Promise<void> => {
@@ -1437,11 +1440,12 @@ export default class WorkOSLogger extends Plugin {
     const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` · [[${project}]]` : ""}`;
     const since = `${hhmm(start)}-…`;
     const goal = t.target ? ` · focus ${fmtDur(t.target)}` : "";
+    const detail = withIntent(what, t.intent);
     return {
       task: isTask && logTo !== "daily" ? file : null,
-      taskLine: `- ${date} ${since} ⏳ ${k.emoji}${what ? " " + what : ""} · running${goal} ${RUN_MARK}`,
+      taskLine: `- ${date} ${since} ⏳ ${k.emoji}${detail ? " " + detail : ""} · running${goal} ${RUN_MARK}`,
       date,
-      dailyLine: `- ${since} ⏳ ${k.emoji} ${links}${what ? " — " + what : ""} · running${goal} ${RUN_MARK}`,
+      dailyLine: `- ${since} ⏳ ${k.emoji} ${links}${detail ? " — " + detail : ""} · running${goal} ${RUN_MARK}`,
       toDaily: !isTask || logTo !== "task",
     };
   }
@@ -1508,13 +1512,13 @@ export default class WorkOSLogger extends Plugin {
     const what = this.focusWhat(r);
     if (!document.hasFocus() && typeof Notification === "function") {
       // a desktop notification, made on this computer; nothing is sent anywhere
-      new Notification("Focus check-in", { body: `Still on: ${what}?`, silent: false });
+      new Notification("Focus check-in", { body: `Still on: ${what}?${r.intent ? `\n🎯 ${r.intent}` : ""}`, silent: false });
     }
     const mins = Math.max(0, Math.round((Date.now() - r.start) / 60000));
     new FocusCheckModal(this.app, what, mins, (a) => {
       this.checkOpen = false;
-      void this.recordFocus(a, what);
-    }).open();
+      void this.recordFocus(a, r.intent ? `${what} (🎯 ${r.intent})` : what);
+    }, r.intent ?? "").open();
   }
 
   private async recordFocus(answer: FocusAnswer, what: string): Promise<void> {
@@ -1555,6 +1559,7 @@ export default class WorkOSLogger extends Plugin {
       const main = el.createEl("button", { cls: "wos-fb-main", attr: { "aria-label": "Open the Log screen" } });
       main.createSpan({ cls: "wos-fb-kicker", text: "Working on" });
       main.createSpan({ cls: "wos-fb-what" });
+      main.createSpan({ cls: "wos-fb-intent" });
       main.addEventListener("click", () => this.openQuickLog());
       el.createSpan({ cls: "wos-fb-time" });
       el.createSpan({ cls: "wos-fb-next" });
@@ -1576,6 +1581,7 @@ export default class WorkOSLogger extends Plugin {
     };
     const elapsed = Date.now() - r.start;
     set(".wos-fb-what", this.focusWhat(r));
+    set(".wos-fb-intent", r.intent ? `🎯 ${r.intent}` : "");
     set(".wos-fb-time", r.target ? `${clock(elapsed)} / ${clock(r.target * 60000)}` : clock(elapsed));
     const nc = this.nextCheck && this.nextCheck.start === r.start ? this.nextCheck.at - Date.now() : null;
     const run = this.store.focus?.run ?? 0;
@@ -1904,7 +1910,11 @@ export default class WorkOSLogger extends Plugin {
    * Starts timing a note. With ask, a "What are you doing?" box follows; the clock already runs from the moment
    * of starting, and the answer is attached when picked.
    */
-  async startTimer(file: TFile, kind: "work" | "meeting" = "work", opts: { ask?: boolean; activity?: string; label?: string; back?: Back | null; at?: number; target?: number } = {}): Promise<void> {
+  async startTimer(
+    file: TFile,
+    kind: "work" | "meeting" = "work",
+    opts: { ask?: boolean; activity?: string; label?: string; back?: Back | null; at?: number; target?: number; intent?: string } = {},
+  ): Promise<void> {
     const r = this.running;
     if (r) {
       if (r.path === file.path && !opts.back) {
@@ -1915,8 +1925,11 @@ export default class WorkOSLogger extends Plugin {
     }
     const activity = kind === "meeting" ? "meeting" : opts.activity ?? "work";
     const stillPaused = this.paused && this.paused.path !== file.path ? this.paused : null; // timing the paused note again un-pauses it
-    await this.setRunning({ path: file.path, title: file.basename, start: opts.at ?? Date.now(), kind, activity, label: opts.label ?? "", back: opts.back ?? null, target: opts.target ?? 0 }, stillPaused);
+    const start = opts.at ?? Date.now();
+    await this.setRunning({ path: file.path, title: file.basename, start, kind, activity, label: opts.label ?? "", back: opts.back ?? null, target: opts.target ?? 0, intent: opts.intent ?? "" }, stillPaused);
     this.goalShown = null;
+    // every new task session asks for an intention (optional); resuming one that already has it does not
+    const askIntent = opts.intent === undefined && kind !== "meeting" && activity !== "interrupt" ? () => this.askIntention(start) : undefined;
     const fm = this.fm(file);
     if (fm.type === "task" && (fm.status === "todo" || fm.status === "waiting")) {
       await this.app.fileManager.processFrontMatter(file, (m) => {
@@ -1924,19 +1937,46 @@ export default class WorkOSLogger extends Plugin {
       });
     }
     const shown = this.isDaily(file.path) ? "today's note" : file.basename;
-    if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`);
-    else new Notice(`▶ ${opts.label || kindOf(activity).label}\n${shown}${opts.target ? ` · focus ${fmtDur(opts.target)}` : ""}\nOnly this. Anything else that pops up: Menu → I → remember it for later.`, 7000);
+    if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`, askIntent);
+    else {
+      new Notice(`▶ ${opts.label || kindOf(activity).label}\n${shown}${opts.target ? ` · focus ${fmtDur(opts.target)}` : ""}${opts.intent ? `\n🎯 ${opts.intent}` : ""}\nOnly this. Anything else that pops up: Menu → I → remember it for later.`, 7000);
+      askIntent?.();
+    }
   }
 
-  /** Attaches "what I am doing" to the running timer without changing its start. */
-  askActivity(heading: string): void {
+  /** Attaches "what I am doing" to the running timer without changing its start; `then` runs after either answer. */
+  askActivity(heading: string, then?: () => void): void {
     const startedAt = this.running?.start;
     new ActivityModal(
       this.app,
       heading,
-      (activity, label) => void this.setActivity(activity, label, startedAt),
-      () => new Notice(`▶ Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`),
+      (activity, label) => {
+        void this.setActivity(activity, label, startedAt);
+        then?.();
+      },
+      () => {
+        new Notice(`▶ Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`);
+        then?.();
+      },
     ).open();
+  }
+
+  /** The optional "Set your intention" box. The clock is already running; the answer is attached when given. */
+  askIntention(startedAt: number): void {
+    const r = this.running;
+    if (!r || r.start !== startedAt) return;
+    const task = this.isDaily(r.path) ? r.label || "this session" : r.title;
+    new IntentionModal(this.app, task, (intent) => {
+      if (intent) void this.setIntention(intent, startedAt);
+    }).open();
+  }
+
+  async setIntention(intent: string, startedAt: number): Promise<void> {
+    await this.loadRunning();
+    const r = this.running;
+    if (!r || r.start !== startedAt) return;
+    await this.setRunning({ ...r, intent });
+    new Notice(`🎯 Intention set: ${intent}\nWhen you stop, you'll be asked if you got there.`, 6000);
   }
 
   async setActivity(activity: string, label: string, startedAt?: number): Promise<void> {
@@ -1976,11 +2016,12 @@ export default class WorkOSLogger extends Plugin {
 
   /** One honest tap after a session you promised: did you do it? Skipped for interruptions and sessions with no promise. */
   private askOutcome(r: Timer, then: (mark: string) => void): void {
-    if (!r.label || r.activity === "interrupt" || r.kind === "meeting") {
+    const promise = r.intent || r.label;
+    if (!promise || r.activity === "interrupt" || r.kind === "meeting") {
       then("");
       return;
     }
-    new OutcomeModal(this.app, r.label, then).open();
+    new OutcomeModal(this.app, r.intent ? `🎯 ${r.intent}` : promise, then).open();
   }
 
   /** After an interruption is stopped: one tap to go back to the paused task. */
@@ -2000,7 +2041,7 @@ export default class WorkOSLogger extends Plugin {
       return;
     }
     await this.openFile(f);
-    await this.startTimer(f, "work", { activity: back.activity, label: back.label });
+    await this.startTimer(f, "work", { activity: back.activity, label: back.label, intent: back.intent ?? "" });
   }
 
   async goBack(): Promise<void> {
@@ -2210,7 +2251,7 @@ export default class WorkOSLogger extends Plugin {
       return;
     }
     if (!this.isDaily(f.path)) await this.openFile(f);
-    await this.startTimer(f, p.kind, { activity: p.activity, label: p.label, back: p.back ?? null });
+    await this.startTimer(f, p.kind, { activity: p.activity, label: p.label, back: p.back ?? null, intent: p.intent ?? "" });
   }
 
   async discard(): Promise<void> {
@@ -2332,10 +2373,11 @@ export default class WorkOSLogger extends Plugin {
     const k = kindOf(r.activity ?? (r.kind === "meeting" ? "meeting" : "work"));
     const title = timedDaily ? (k.id === "interrupt" ? "Interruption" : "General work") : file ? file.basename : r.title;
     const what = [r.label ?? "", note].filter(Boolean).join(" — ");
+    const detail = withIntent(what, r.intent);
     const tail = mark ? ` ${mark}` : ""; // ✅ 🟡 😵: how the promised session went
-    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${what ? " " + what : ""}${tail}`;
+    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${detail ? " " + detail : ""}${tail}`;
     const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` · [[${project}]]` : ""}`;
-    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${what ? " — " + what : ""}${tail}`;
+    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${detail ? " — " + detail : ""}${tail}`;
     const s = this.store;
     // a session on a task note goes where "Log to" says; one on the daily note itself (general work, interruptions) always goes there
     const isTask = !!file && !timedDaily;

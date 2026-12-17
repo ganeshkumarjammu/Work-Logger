@@ -275,3 +275,7 @@ input.task-list-item-checkbox[data-task="/"] { --checkbox-color: var(--color-blu
 .th-card.is-timing { border-color: var(--th-done); box-shadow: 0 0 0 1px var(--th-done); }
 
 @media (prefers-reduced-motion: reduce) { .th-pip.is-new { animation: none; } }
+
+/* ---------- intention of the running session ---------- */
+.th-m-intent { flex-basis: 100%; margin: 0; font-size: var(--font-ui-small); color: var(--text-normal); overflow-wrap: anywhere; }
+.th-card-intent { margin: var(--th-space-2) 0 0; font-size: var(--font-ui-smaller); color: var(--th-done); overflow-wrap: anywhere; }

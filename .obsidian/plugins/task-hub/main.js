@@ -926,6 +926,7 @@ var TaskHubView = class extends import_obsidian5.ItemView {
       next.createSpan({ cls: "th-label", text: "Working on" });
       next.createEl("strong", { text: cur.label || cur.title });
       next.createSpan({ cls: "th-chip th-chip-timing", text: `Timing \xB7 ${elapsed(cur.start)}`, attr: { "data-th-since": String(cur.start) } });
+      if (cur.intent) next.createEl("p", { cls: "th-m-intent", text: `\u{1F3AF} Intention: ${cur.intent}` });
       const stop = next.createEl("button", { cls: "th-btn", attr: { "aria-label": "Stop the timer" } });
       (0, import_obsidian5.setIcon)(stop.createSpan({ cls: "th-icon", attr: { "aria-hidden": "true" } }), "square");
       stop.createSpan({ text: "Stop" });
@@ -1085,6 +1086,7 @@ var TaskHubView = class extends import_obsidian5.ItemView {
     }
     const meta = card.createDiv({ cls: "th-meta" });
     if (timing && cur) meta.createSpan({ cls: "th-chip th-chip-timing", text: `Timing \xB7 ${elapsed(cur.start)}`, attr: { "data-th-since": String(cur.start) } });
+    if (timing && cur?.intent) card.createEl("p", { cls: "th-card-intent", text: `\u{1F3AF} ${cur.intent}` });
     const pri = meta.createEl("button", {
       cls: `th-chip th-chip-pri th-pri-${task.priority}`,
       text: task.priority === "none" ? "Priority" : PRIORITIES[task.priority].label,

@@ -61,11 +61,64 @@ export function clock(ms: number): string {
   return h > 0 ? `${h}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
 }
 
+/**
+ * "What do you intend to get done?" before a session. Optional: Enter with nothing, Skip or Escape all go on
+ * without one. A clear intention is what the focus check-ins and the end-of-session question measure against.
+ */
+export class IntentionModal extends Modal {
+  private sent = false;
+
+  constructor(app: App, private readonly task: string, private readonly onDone: (intent: string) => void) {
+    super(app);
+  }
+
+  override onOpen(): void {
+    this.modalEl.addClass("wos-intent");
+    this.titleEl.setText("Set your intention");
+    const form = this.contentEl.createEl("form", { cls: "wos-intent-form" });
+    const label = form.createEl("label", { cls: "wos-intent-label", attr: { for: "wos-intent-input" } });
+    label.createSpan({ text: "What will be true when you stop working on " });
+    label.createEl("strong", { text: this.task });
+    label.createSpan({ text: "?" });
+    const input = form.createEl("input", {
+      type: "text",
+      attr: { id: "wos-intent-input", name: "intention", autocomplete: "off", placeholder: "e.g. First draft of the intro sent for review…", "aria-describedby": "wos-intent-hint", enterkeyhint: "done" },
+    });
+    form.createEl("p", { cls: "wos-intent-hint", text: "Optional. One small, finishable outcome works best.", attr: { id: "wos-intent-hint" } });
+    const row = form.createDiv({ cls: "wos-focus-actions" });
+    row.createEl("button", { type: "submit", text: "Set intention", cls: "mod-cta" });
+    const skip = row.createEl("button", { type: "button", text: "Skip" });
+    skip.addEventListener("click", () => this.send(""));
+    form.addEventListener("submit", (e: SubmitEvent) => {
+      e.preventDefault();
+      this.send(input.value.replace(/\s+/g, " ").trim());
+    });
+    window.setTimeout(() => input.focus(), 0);
+  }
+
+  private send(intent: string): void {
+    this.sent = true;
+    this.close();
+    this.onDone(intent);
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+    if (!this.sent) this.onDone("");
+  }
+}
+
 /** "Still on it?" One tap. Escape or closing the box counts as skip. */
 export class FocusCheckModal extends Modal {
   private answered = false;
 
-  constructor(app: App, private readonly what: string, private readonly mins: number, private readonly onAnswer: (a: FocusAnswer) => void) {
+  constructor(
+    app: App,
+    private readonly what: string,
+    private readonly mins: number,
+    private readonly onAnswer: (a: FocusAnswer) => void,
+    private readonly intent = "",
+  ) {
     super(app);
   }
 
@@ -75,6 +128,7 @@ export class FocusCheckModal extends Modal {
     const { contentEl } = this;
     contentEl.createEl("p", { cls: "wos-focus-q", text: "Are you still on:" });
     contentEl.createEl("p", { cls: "wos-focus-what", text: this.what });
+    if (this.intent) contentEl.createEl("p", { cls: "wos-focus-intent", text: `🎯 Intention: ${this.intent}` });
     contentEl.createEl("p", { cls: "wos-focus-sub", text: `${this.mins} min since the timer started. Be honest: it only counts for you.` });
     const row = contentEl.createDiv({ cls: "wos-focus-actions" });
     const btn = (text: string, answer: FocusAnswer, cta = false) => {

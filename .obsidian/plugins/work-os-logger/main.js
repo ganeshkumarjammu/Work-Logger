@@ -390,8 +390,10 @@ Nothing is being timed.${pausedLine}${foot}`;
   ];
   if (t.back) fm.push(`timer_back: ${JSON.stringify(JSON.stringify(t.back))}`);
   if (t.target) fm.push(`timer_target: ${t.target}`);
+  if (t.intent) fm.push(`timer_intent: ${JSON.stringify(t.intent)}`);
   fm.push(...pausedFm);
   fm.push("---", "# Now", "", `\u25B6 ${k.emoji} ${t.label ? `${t.label} \xB7 ` : ""}[[${t.title}]] since ${hhmm(new Date(t.start))} (${ymd(new Date(t.start))}).`);
+  if (t.intent) fm.push("", `\u{1F3AF} Intention: ${t.intent}`);
   if (t.back) fm.push("", `Paused for this: [[${t.back.title}]]. Stopping this timer offers to go back to it.`);
   return fm.join("\n") + pausedLine + foot;
 }
@@ -410,7 +412,8 @@ function parsePaused(content) {
       activity: typeof t.activity === "string" ? t.activity : void 0,
       label: typeof t.label === "string" ? t.label : "",
       back: t.back ?? null,
-      target: typeof t.target === "number" ? t.target : 0
+      target: typeof t.target === "number" ? t.target : 0,
+      intent: typeof t.intent === "string" ? t.intent : ""
     };
   } catch {
     return null;
@@ -437,7 +440,9 @@ function parseNow(content) {
     const rawBack = get("timer_back");
     const back = rawBack ? JSON.parse(String(JSON.parse(rawBack))) : null;
     const target = Number(get("timer_target")) || 0;
-    return { path, title, start, kind, activity, label, back, target };
+    const rawIntent = get("timer_intent");
+    const intent = rawIntent ? String(JSON.parse(rawIntent)) : "";
+    return { path, title, start, kind, activity, label, back, target, intent };
   } catch {
     return null;
   }
@@ -614,12 +619,53 @@ function clock(ms) {
   const two = (n) => String(n).padStart(2, "0");
   return h2 > 0 ? `${h2}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
 }
+var IntentionModal = class extends import_obsidian.Modal {
+  constructor(app, task, onDone) {
+    super(app);
+    this.task = task;
+    this.onDone = onDone;
+    __publicField(this, "sent", false);
+  }
+  onOpen() {
+    this.modalEl.addClass("wos-intent");
+    this.titleEl.setText("Set your intention");
+    const form = this.contentEl.createEl("form", { cls: "wos-intent-form" });
+    const label = form.createEl("label", { cls: "wos-intent-label", attr: { for: "wos-intent-input" } });
+    label.createSpan({ text: "What will be true when you stop working on " });
+    label.createEl("strong", { text: this.task });
+    label.createSpan({ text: "?" });
+    const input = form.createEl("input", {
+      type: "text",
+      attr: { id: "wos-intent-input", name: "intention", autocomplete: "off", placeholder: "e.g. First draft of the intro sent for review\u2026", "aria-describedby": "wos-intent-hint", enterkeyhint: "done" }
+    });
+    form.createEl("p", { cls: "wos-intent-hint", text: "Optional. One small, finishable outcome works best.", attr: { id: "wos-intent-hint" } });
+    const row = form.createDiv({ cls: "wos-focus-actions" });
+    row.createEl("button", { type: "submit", text: "Set intention", cls: "mod-cta" });
+    const skip = row.createEl("button", { type: "button", text: "Skip" });
+    skip.addEventListener("click", () => this.send(""));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.send(input.value.replace(/\s+/g, " ").trim());
+    });
+    window.setTimeout(() => input.focus(), 0);
+  }
+  send(intent) {
+    this.sent = true;
+    this.close();
+    this.onDone(intent);
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this.sent) this.onDone("");
+  }
+};
 var FocusCheckModal = class extends import_obsidian.Modal {
-  constructor(app, what, mins, onAnswer) {
+  constructor(app, what, mins, onAnswer, intent = "") {
     super(app);
     this.what = what;
     this.mins = mins;
     this.onAnswer = onAnswer;
+    this.intent = intent;
     __publicField(this, "answered", false);
   }
   onOpen() {
@@ -628,6 +674,7 @@ var FocusCheckModal = class extends import_obsidian.Modal {
     const { contentEl } = this;
     contentEl.createEl("p", { cls: "wos-focus-q", text: "Are you still on:" });
     contentEl.createEl("p", { cls: "wos-focus-what", text: this.what });
+    if (this.intent) contentEl.createEl("p", { cls: "wos-focus-intent", text: `\u{1F3AF} Intention: ${this.intent}` });
     contentEl.createEl("p", { cls: "wos-focus-sub", text: `${this.mins} min since the timer started. Be honest: it only counts for you.` });
     const row = contentEl.createDiv({ cls: "wos-focus-actions" });
     const btn = (text, answer, cta = false) => {
@@ -1154,7 +1201,8 @@ function renderJot(root, s, onSubmit, attachPicker) {
 
 // ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/main.ts
 var TIMER_EVENT = "work-os:timer";
-var timerKey = (t) => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0].join("|");
+var withIntent = (what, intent) => [what, intent ? `\u{1F3AF} ${intent}` : ""].filter(Boolean).join(" \xB7 ");
+var timerKey = (t) => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0, t.intent ?? ""].join("|");
 var DEFAULT_FOLDERS = {
   daily: "02_Journal/Daily",
   weekly: "02_Journal/Weekly",
@@ -1248,7 +1296,7 @@ var LOG_TO = [
 var INTERRUPT_TYPES = ["\u{1F4DE} A call", "\u{1F4AC} A message", "\u{1F91D} A person", "\u26A1 Something else"];
 function backOf(r) {
   if (r.activity === "interrupt") return r.back ?? null;
-  return { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "" };
+  return { path: r.path, title: r.title, activity: r.activity ?? "work", label: r.label ?? "", intent: r.intent ?? "" };
 }
 var DEFAULTS = {
   dailyGoalMins: 240,
@@ -1687,7 +1735,7 @@ var WorkOSLogger = class extends import_obsidian2.Plugin {
       /** What is being timed now, or null. */
       current: () => {
         const r = this.running;
-        return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start } : null;
+        return r ? { path: r.path, title: r.title, label: r.label ?? "", start: r.start, intent: r.intent ?? "" } : null;
       },
       /** Times a task note; with path null, times today's note with the label (a checkbox task has no note of its own). */
       start: async (path, label) => {
@@ -2443,11 +2491,12 @@ Stop now (S) to save it, or keep going.`, 15e3);
     const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` \xB7 [[${project}]]` : ""}`;
     const since = `${hhmm(start)}-\u2026`;
     const goal = t.target ? ` \xB7 focus ${fmtDur(t.target)}` : "";
+    const detail = withIntent(what, t.intent);
     return {
       task: isTask && logTo !== "daily" ? file : null,
-      taskLine: `- ${date} ${since} \u23F3 ${k.emoji}${what ? " " + what : ""} \xB7 running${goal} ${RUN_MARK}`,
+      taskLine: `- ${date} ${since} \u23F3 ${k.emoji}${detail ? " " + detail : ""} \xB7 running${goal} ${RUN_MARK}`,
       date,
-      dailyLine: `- ${since} \u23F3 ${k.emoji} ${links}${what ? " \u2014 " + what : ""} \xB7 running${goal} ${RUN_MARK}`,
+      dailyLine: `- ${since} \u23F3 ${k.emoji} ${links}${detail ? " \u2014 " + detail : ""} \xB7 running${goal} ${RUN_MARK}`,
       toDaily: !isTask || logTo !== "task"
     };
   }
@@ -2505,13 +2554,14 @@ Stop now (S) to save it, or keep going.`, 15e3);
     this.nextCheck = { start: r.start, at: Date.now() + Math.max(1, this.store.settings.checkInMins) * 6e4 };
     const what = this.focusWhat(r);
     if (!document.hasFocus() && typeof Notification === "function") {
-      new Notification("Focus check-in", { body: `Still on: ${what}?`, silent: false });
+      new Notification("Focus check-in", { body: `Still on: ${what}?${r.intent ? `
+\u{1F3AF} ${r.intent}` : ""}`, silent: false });
     }
     const mins = Math.max(0, Math.round((Date.now() - r.start) / 6e4));
     new FocusCheckModal(this.app, what, mins, (a) => {
       this.checkOpen = false;
-      void this.recordFocus(a, what);
-    }).open();
+      void this.recordFocus(a, r.intent ? `${what} (\u{1F3AF} ${r.intent})` : what);
+    }, r.intent ?? "").open();
   }
   async recordFocus(answer, what) {
     if (answer !== "skip") {
@@ -2549,6 +2599,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
       const main = el2.createEl("button", { cls: "wos-fb-main", attr: { "aria-label": "Open the Log screen" } });
       main.createSpan({ cls: "wos-fb-kicker", text: "Working on" });
       main.createSpan({ cls: "wos-fb-what" });
+      main.createSpan({ cls: "wos-fb-intent" });
       main.addEventListener("click", () => this.openQuickLog());
       el2.createSpan({ cls: "wos-fb-time" });
       el2.createSpan({ cls: "wos-fb-next" });
@@ -2570,6 +2621,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
     };
     const elapsed = Date.now() - r.start;
     set(".wos-fb-what", this.focusWhat(r));
+    set(".wos-fb-intent", r.intent ? `\u{1F3AF} ${r.intent}` : "");
     set(".wos-fb-time", r.target ? `${clock(elapsed)} / ${clock(r.target * 6e4)}` : clock(elapsed));
     const nc = this.nextCheck && this.nextCheck.start === r.start ? this.nextCheck.at - Date.now() : null;
     const run = this.store.focus?.run ?? 0;
@@ -2875,8 +2927,10 @@ Stop now (S) to save it, or keep going.`, 15e3);
     }
     const activity = kind === "meeting" ? "meeting" : opts.activity ?? "work";
     const stillPaused = this.paused && this.paused.path !== file.path ? this.paused : null;
-    await this.setRunning({ path: file.path, title: file.basename, start: opts.at ?? Date.now(), kind, activity, label: opts.label ?? "", back: opts.back ?? null, target: opts.target ?? 0 }, stillPaused);
+    const start = opts.at ?? Date.now();
+    await this.setRunning({ path: file.path, title: file.basename, start, kind, activity, label: opts.label ?? "", back: opts.back ?? null, target: opts.target ?? 0, intent: opts.intent ?? "" }, stillPaused);
     this.goalShown = null;
+    const askIntent = opts.intent === void 0 && kind !== "meeting" && activity !== "interrupt" ? () => this.askIntention(start) : void 0;
     const fm = this.fm(file);
     if (fm.type === "task" && (fm.status === "todo" || fm.status === "waiting")) {
       await this.app.fileManager.processFrontMatter(file, (m) => {
@@ -2884,20 +2938,47 @@ Stop now (S) to save it, or keep going.`, 15e3);
       });
     }
     const shown = this.isDaily(file.path) ? "today's note" : file.basename;
-    if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`);
-    else new import_obsidian2.Notice(`\u25B6 ${opts.label || kindOf(activity).label}
-${shown}${opts.target ? ` \xB7 focus ${fmtDur(opts.target)}` : ""}
+    if (opts.ask && kind !== "meeting") this.askActivity(`Started on "${file.basename}". What are you doing?`, askIntent);
+    else {
+      new import_obsidian2.Notice(`\u25B6 ${opts.label || kindOf(activity).label}
+${shown}${opts.target ? ` \xB7 focus ${fmtDur(opts.target)}` : ""}${opts.intent ? `
+\u{1F3AF} ${opts.intent}` : ""}
 Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for later.`, 7e3);
+      askIntent?.();
+    }
   }
-  /** Attaches "what I am doing" to the running timer without changing its start. */
-  askActivity(heading) {
+  /** Attaches "what I am doing" to the running timer without changing its start; `then` runs after either answer. */
+  askActivity(heading, then) {
     const startedAt = this.running?.start;
     new ActivityModal(
       this.app,
       heading,
-      (activity, label) => void this.setActivity(activity, label, startedAt),
-      () => new import_obsidian2.Notice(`\u25B6 Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`)
+      (activity, label) => {
+        void this.setActivity(activity, label, startedAt);
+        then?.();
+      },
+      () => {
+        new import_obsidian2.Notice(`\u25B6 Timing as ${kindOf(this.running?.activity).emoji} ${kindOf(this.running?.activity).label}`);
+        then?.();
+      }
     ).open();
+  }
+  /** The optional "Set your intention" box. The clock is already running; the answer is attached when given. */
+  askIntention(startedAt) {
+    const r = this.running;
+    if (!r || r.start !== startedAt) return;
+    const task = this.isDaily(r.path) ? r.label || "this session" : r.title;
+    new IntentionModal(this.app, task, (intent) => {
+      if (intent) void this.setIntention(intent, startedAt);
+    }).open();
+  }
+  async setIntention(intent, startedAt) {
+    await this.loadRunning();
+    const r = this.running;
+    if (!r || r.start !== startedAt) return;
+    await this.setRunning({ ...r, intent });
+    new import_obsidian2.Notice(`\u{1F3AF} Intention set: ${intent}
+When you stop, you'll be asked if you got there.`, 6e3);
   }
   async setActivity(activity, label, startedAt) {
     await this.loadRunning();
@@ -2934,11 +3015,12 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
   }
   /** One honest tap after a session you promised: did you do it? Skipped for interruptions and sessions with no promise. */
   askOutcome(r, then) {
-    if (!r.label || r.activity === "interrupt" || r.kind === "meeting") {
+    const promise = r.intent || r.label;
+    if (!promise || r.activity === "interrupt" || r.kind === "meeting") {
       then("");
       return;
     }
-    new OutcomeModal(this.app, r.label, then).open();
+    new OutcomeModal(this.app, r.intent ? `\u{1F3AF} ${r.intent}` : promise, then).open();
   }
   /** After an interruption is stopped: one tap to go back to the paused task. */
   offerBack(r) {
@@ -2956,7 +3038,7 @@ Only this. Anything else that pops up: Menu \u2192 I \u2192 remember it for late
       return;
     }
     await this.openFile(f);
-    await this.startTimer(f, "work", { activity: back.activity, label: back.label });
+    await this.startTimer(f, "work", { activity: back.activity, label: back.label, intent: back.intent ?? "" });
   }
   async goBack() {
     await this.loadRunning();
@@ -3146,7 +3228,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
       return;
     }
     if (!this.isDaily(f.path)) await this.openFile(f);
-    await this.startTimer(f, p.kind, { activity: p.activity, label: p.label, back: p.back ?? null });
+    await this.startTimer(f, p.kind, { activity: p.activity, label: p.label, back: p.back ?? null, intent: p.intent ?? "" });
   }
   async discard() {
     await this.setRunning(null);
@@ -3257,10 +3339,11 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     const k = kindOf(r.activity ?? (r.kind === "meeting" ? "meeting" : "work"));
     const title = timedDaily ? k.id === "interrupt" ? "Interruption" : "General work" : file ? file.basename : r.title;
     const what = [r.label ?? "", note].filter(Boolean).join(" \u2014 ");
+    const detail = withIntent(what, r.intent);
     const tail = mark ? ` ${mark}` : "";
-    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${what ? " " + what : ""}${tail}`;
+    const taskLine = `- ${date} ${range} [mins:: ${mins}] ${k.emoji}${detail ? " " + detail : ""}${tail}`;
     const links = timedDaily ? title : `[[${title}]]${project && project !== title ? ` \xB7 [[${project}]]` : ""}`;
-    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${what ? " \u2014 " + what : ""}${tail}`;
+    const dailyLine = `- ${range} [mins:: ${mins}] ${k.emoji} ${links}${detail ? " \u2014 " + detail : ""}${tail}`;
     const s = this.store;
     const isTask = !!file && !timedDaily;
     const toTask = isTask && s.settings.logTo !== "daily";

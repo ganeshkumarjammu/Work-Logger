@@ -480,6 +480,8 @@ export interface Back {
   title: string;
   activity: string;
   label: string;
+  /** The intention of the task that was set aside, so going back does not ask again. */
+  intent?: string;
 }
 
 export interface Timer {
@@ -492,6 +494,8 @@ export interface Timer {
   back?: Back | null;
   /** Minutes promised for this session ("focus for 25 min"); 0 or missing = no limit. */
   target?: number;
+  /** What this session is meant to achieve ("first draft of the intro"). Optional; checked when the timer stops. */
+  intent?: string;
 }
 
 /** The task chosen once with Menu → G; start, jot and "log forgotten" use it until it is cleared. */
@@ -520,8 +524,10 @@ export function buildNow(t: Timer | null, paused: Timer | null = null, pin: Pin 
   ];
   if (t.back) fm.push(`timer_back: ${JSON.stringify(JSON.stringify(t.back))}`);
   if (t.target) fm.push(`timer_target: ${t.target}`);
+  if (t.intent) fm.push(`timer_intent: ${JSON.stringify(t.intent)}`);
   fm.push(...pausedFm);
   fm.push("---", "# Now", "", `▶ ${k.emoji} ${t.label ? `${t.label} · ` : ""}[[${t.title}]] since ${hhmm(new Date(t.start))} (${ymd(new Date(t.start))}).`);
+  if (t.intent) fm.push("", `🎯 Intention: ${t.intent}`);
   if (t.back) fm.push("", `Paused for this: [[${t.back.title}]]. Stopping this timer offers to go back to it.`);
   return fm.join("\n") + pausedLine + foot;
 }
@@ -543,6 +549,7 @@ export function parsePaused(content: string): Timer | null {
       label: typeof t.label === "string" ? t.label : "",
       back: t.back ?? null,
       target: typeof t.target === "number" ? t.target : 0,
+      intent: typeof t.intent === "string" ? t.intent : "",
     };
   } catch {
     return null;
@@ -570,7 +577,9 @@ export function parseNow(content: string): Timer | null {
     const rawBack = get("timer_back");
     const back = rawBack ? (JSON.parse(String(JSON.parse(rawBack))) as Back) : null;
     const target = Number(get("timer_target")) || 0;
-    return { path, title, start, kind, activity, label, back, target };
+    const rawIntent = get("timer_intent");
+    const intent = rawIntent ? String(JSON.parse(rawIntent)) : "";
+    return { path, title, start, kind, activity, label, back, target, intent };
   } catch {
     return null;
   }

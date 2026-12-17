@@ -169,3 +169,12 @@
 .wos-focus-check .wos-focus-sub { margin: 0 0 var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .wos-focus-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
 .wos-focus-actions button { min-height: 40px; }
+
+/* ---------- intention ---------- */
+.wos-fb-intent { font-size: var(--font-ui-smaller); color: var(--color-green); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wos-fb-intent:empty { display: none; }
+.wos-focus-check .wos-focus-intent { margin: 0 0 var(--size-4-2); color: var(--color-green); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+.wos-intent-form { display: flex; flex-direction: column; gap: var(--size-4-2); }
+.wos-intent-label { overflow-wrap: anywhere; }
+.wos-intent-form input { width: 100%; min-height: 40px; }
+.wos-intent-hint { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }

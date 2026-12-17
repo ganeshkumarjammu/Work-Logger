@@ -6,7 +6,8 @@ import type { App } from "obsidian";
  */
 export interface WorkOsApi {
   version: number;
-  current(): { path: string; title: string; label: string; start: number } | null;
+  /** `intent` is the optional intention set at start (older Work OS versions leave it out). */
+  current(): { path: string; title: string; label: string; start: number; intent?: string } | null;
   start(path: string | null, label: string): Promise<void>;
   stop(): Promise<void>;
   finish(path: string): Promise<boolean>;
