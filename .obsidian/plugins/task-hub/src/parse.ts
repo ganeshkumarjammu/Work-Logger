@@ -166,3 +166,93 @@ export function applyPriority(line: string, priority: Priority, fmt: FieldFormat
   if (priority === "none") return stripped;
   return appendToken(stripped, fmt === "emoji" ? PRIORITIES[priority].emoji : `[priority:: ${priority}]`);
 }
+
+export function applyDue(line: string, due: string | null, fmt: FieldFormat): string {
+  if (!due) return line;
+  return appendToken(line, fmt === "emoji" ? `📅 ${due}` : `[due:: ${due}]`);
+}
+
+// ---------- nested edits (add a step under a task, remove a task with its steps) ----------
+
+/** Indentation and quote markers before the list marker: `\t`, `> `, `>\t\t`. */
+const LEAD = /^[\t >]*/;
+const leadOf = (line: string): string => LEAD.exec(line)?.[0] ?? "";
+
+function leadWidth(line: string): number {
+  let w = 0;
+  for (const ch of leadOf(line)) w += ch === "\t" ? 4 : 1;
+  return w;
+}
+
+/** End (exclusive) of the lines nested under line `at`: deeper-indented lines, across blank lines inside the list. */
+export function blockEnd(lines: readonly string[], at: number): number {
+  const base = leadWidth(lines[at] ?? "");
+  let end = at + 1;
+  for (let j = at + 1; j < lines.length; j++) {
+    const l = lines[j] ?? "";
+    if (l.trim() === "") continue;
+    if (leadWidth(l) <= base) break;
+    end = j + 1;
+  }
+  return end;
+}
+
+interface Lines {
+  lines: string[];
+  eol: string;
+}
+
+function splitLines(content: string): Lines {
+  const eol = content.includes("\r\n") ? "\r" : "";
+  return { lines: content.split("\n").map((l) => l.replace(/\r$/, "")), eol };
+}
+
+const joinLines = ({ lines, eol }: Lines): string => lines.map((l, i) => (i < lines.length - 1 ? `${l}${eol}` : l)).join("\n");
+
+/** True if line `at` is still the checkbox the board read. */
+function stillThere(lines: readonly string[], at: number, expected: string): boolean {
+  const l = lines[at];
+  return l !== undefined && l === expected && TASK_LINE.test(l);
+}
+
+/** Adds `- [ ] text` as the last child of line `at`, filling an empty `- [ ]` child first. Mutates `lines`. */
+function addChildAt(lines: string[], at: number, text: string): void {
+  const end = blockEnd(lines, at);
+  let childLead: string | null = null;
+  for (let j = at + 1; j < end; j++) {
+    const l = lines[j] ?? "";
+    if (l.trim() === "") continue;
+    const lead = leadOf(l);
+    childLead ??= lead;
+    if (lead === childLead && TASK_LINE.test(l) && isBlankTask(l)) {
+      lines[j] = `${lead}- [ ] ${text}`;
+      return;
+    }
+  }
+  lines.splice(end, 0, `${childLead ?? `${leadOf(lines[at] ?? "")}\t`}- [ ] ${text}`);
+}
+
+/** A step under the checkbox at line `at`. Null when that line changed since it was read. */
+export function withChild(content: string, at: number, expected: string, text: string): string | null {
+  const doc = splitLines(content);
+  if (!stillThere(doc.lines, at, expected)) return null;
+  addChildAt(doc.lines, at, text);
+  return joinLines(doc);
+}
+
+/** A step in a task note: under its "**Steps**" list in Plan, or under "## Subtasks" when it has none. */
+export function withStep(content: string, text: string): string {
+  const doc = splitLines(content);
+  const at = doc.lines.findIndex((l) => /^\s*[-*+]\s+\*\*Steps\*\*/.test(l));
+  if (at === -1) return insertUnderHeading(content, "## Subtasks", `- [ ] ${text}`);
+  addChildAt(doc.lines, at, text);
+  return joinLines(doc);
+}
+
+/** Removes the checkbox at line `at` and everything nested under it. Null when that line changed since it was read. */
+export function withoutBlock(content: string, at: number, expected: string): string | null {
+  const doc = splitLines(content);
+  if (!stillThere(doc.lines, at, expected)) return null;
+  doc.lines.splice(at, blockEnd(doc.lines, at) - at);
+  return joinLines(doc);
+}

@@ -42,6 +42,8 @@ export interface Subtask {
   raw: string;
   text: string;
   status: StatusKey;
+  /** The heading it sits under ("" when none). Task notes group their steps by it. */
+  section: string;
   children: Subtask[];
 }
 

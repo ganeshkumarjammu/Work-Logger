@@ -1,5 +1,5 @@
 import { ItemView, Keymap, Notice, Platform, TFile, debounce, moment, setIcon, type Events, type PaneType, type WorkspaceLeaf } from "obsidian";
-import { TIMER_EVENT, type WorkOsApi } from "./bridge";
+import { TIMER_EVENT, type Timing } from "./bridge";
 import type TaskHubPlugin from "./main";
 import {
   BOARD_COLUMNS, PRIORITIES, PRIORITY_CYCLE, STATUSES, STATUS_ORDER, assertNever, countSubtasks,
@@ -7,8 +7,7 @@ import {
 } from "./model";
 import { cheer, momentum, upNext, type Momentum } from "./momentum";
 import { formatEst } from "./parse";
-
-type Timing = NonNullable<ReturnType<WorkOsApi["current"]>>;
+import { ALL, NO_PROJECT, TasksPane, type PaneHost } from "./tasks-pane";
 
 const elapsed = (start: number): string => formatEst(Math.max(0, Math.floor((Date.now() - start) / 60000)));
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
@@ -16,9 +15,7 @@ const dayName = (iso: string): string => weekday.format(new Date(`${iso}T00:00:0
 
 export const VIEW_TYPE = "task-hub-board";
 
-type Mode = "board" | "projects";
-const ALL = "__all";
-const NO_PROJECT = "__none";
+type Mode = "tasks" | "board" | "projects";
 const PAGE = 40;
 
 interface Filters {
@@ -45,7 +42,7 @@ function byPriorityThenDue(a: Task, b: Task): number {
 }
 
 export class TaskHubView extends ItemView {
-  private mode: Mode = "board";
+  private mode: Mode = "tasks";
   private mobileCol: BoardColumn = "now";
   private filters: Filters = { query: "", project: ALL, priority: ALL };
   private readonly expanded = new Set<string>();
@@ -56,9 +53,26 @@ export class TaskHubView extends ItemView {
   private prevToday: number | null = null;
   private cheerText = "";
   private justFinished = false;
+  private focusNext: string | null = null;
+  private readonly pane: TasksPane;
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: TaskHubPlugin) {
     super(leaf);
+    const host: PaneHost = {
+      plugin,
+      rerender: () => this.render(),
+      focusAfterRender: (key) => {
+        this.focusNext = key;
+      },
+      query: () => this.filters.query,
+      timing: () => this.timing(),
+      isTiming: (t, cur) => this.isTiming(t, cur),
+      startTask: (t) => this.startTask(t),
+      changeStatus: (t, next) => this.changeStatus(t, next),
+      openAt: (path, line, pane) => this.openPath(path, line, pane),
+      showOnBoard: (project) => this.showProject(project),
+    };
+    this.pane = new TasksPane(host);
   }
 
   override getViewType(): string {
@@ -91,6 +105,13 @@ export class TaskHubView extends ItemView {
   override async onClose(): Promise<void> {
     this.unsubscribe?.();
     this.unsubscribe = null;
+  }
+
+  /** Show one project's tasks and their steps. */
+  showTasks(name: string): void {
+    this.pane.select(name);
+    this.mode = "tasks";
+    this.render();
   }
 
   /** Show the board filtered to one project (used by the command palette and project cards). */
@@ -131,10 +152,12 @@ export class TaskHubView extends ItemView {
     }
 
     root.scrollTop = scroll;
-    if (keepFocus) {
-      const el = root.querySelector<HTMLElement>(`[data-fk="${CSS.escape(keepFocus)}"]`);
+    const want = this.focusNext ?? keepFocus;
+    this.focusNext = null;
+    if (want) {
+      const el = root.querySelector<HTMLElement>(`[data-fk="${CSS.escape(want)}"]`);
       el?.focus();
-      if (el instanceof HTMLInputElement && caret !== null) el.setSelectionRange(caret, caret);
+      if (el instanceof HTMLInputElement && el.type === "text" && caret !== null && want === keepFocus) el.setSelectionRange(caret, caret);
     }
   }
 
@@ -153,7 +176,7 @@ export class TaskHubView extends ItemView {
     const projects = this.plugin.index.projects();
     this.renderToolbar(root, projects);
 
-    if (tasks.length === 0 && projects.length === 0) {
+    if (tasks.length === 0 && projects.length === 0 && this.mode !== "tasks") {
       const box = root.createDiv({ cls: "th-message" });
       box.createEl("h3", { text: "No tasks found" });
       box.createEl("p", { text: "Write - [ ] something in any note, or check which folders Task Hub is allowed to read." });
@@ -163,6 +186,9 @@ export class TaskHubView extends ItemView {
     }
 
     switch (this.mode) {
+      case "tasks":
+        this.pane.render(root, projects, tasks);
+        break;
       case "board":
         this.renderMomentum(root, tasks);
         this.renderBoard(root, tasks);
@@ -178,10 +204,10 @@ export class TaskHubView extends ItemView {
   // ---------- toolbar ----------
 
   private renderToolbar(root: HTMLElement, projects: readonly Project[]): void {
-    root.createEl("h2", { cls: "th-sr-only", text: this.mode === "board" ? "Task board" : "Projects" });
+    root.createEl("h2", { cls: "th-sr-only", text: this.mode === "tasks" ? "Tasks" : this.mode === "board" ? "Task board" : "Projects" });
     const bar = root.createDiv({ cls: "th-toolbar" });
     const tabs = bar.createDiv({ cls: "th-tabs", attr: { role: "group", "aria-label": "View" } });
-    for (const [mode, label, icon] of [["board", "Board", "kanban"], ["projects", "Projects", "folder-kanban"]] as const) {
+    for (const [mode, label, icon] of [["tasks", "Tasks", "list-tree"], ["board", "Board", "kanban"], ["projects", "Projects", "folder-kanban"]] as const) {
       const b = tabs.createEl("button", { cls: "th-tab", attr: { "aria-pressed": String(this.mode === mode), "data-fk": `tab-${mode}` } });
       setIcon(b.createSpan({ cls: "th-icon", attr: { "aria-hidden": "true" } }), icon);
       b.createSpan({ text: label });
@@ -191,16 +217,18 @@ export class TaskHubView extends ItemView {
       });
     }
 
-    if (this.mode === "board") {
+    if (this.mode !== "projects") {
       const search = bar.createEl("label", { cls: "th-field th-search" });
       search.createSpan({ text: "Search tasks", cls: "th-sr-only" });
-      const input = search.createEl("input", { type: "search", attr: { placeholder: "Search…", autocomplete: "off", "data-fk": "search" } });
+      const input = search.createEl("input", { type: "search", attr: { placeholder: this.mode === "tasks" ? "Search tasks and steps…" : "Search…", autocomplete: "off", "data-fk": "search" } });
       input.value = this.filters.query;
       input.addEventListener("input", () => {
         this.filters = { ...this.filters, query: input.value };
         this.renderSoon();
       });
+    }
 
+    if (this.mode === "board") {
       const proj = bar.createEl("label", { cls: "th-field" });
       proj.createSpan({ text: "Project", cls: "th-sr-only" });
       const ps = proj.createEl("select", { attr: { "data-fk": "filter-project" } });
@@ -230,7 +258,11 @@ export class TaskHubView extends ItemView {
     const add = actions.createEl("button", { cls: "mod-cta th-btn", attr: { "data-fk": "add" } });
     setIcon(add.createSpan({ cls: "th-icon", attr: { "aria-hidden": "true" } }), "plus");
     add.createSpan({ text: "Add task" });
-    add.addEventListener("click", () => this.plugin.openQuickAdd());
+    add.addEventListener("click", () => {
+      if (this.mode !== "tasks") return this.plugin.openQuickAdd();
+      this.focusNext = "tp-add";
+      this.render();
+    });
 
     const rescan = actions.createEl("button", { cls: "th-btn th-icon-btn", attr: { "aria-label": "Rescan vault", "data-fk": "rescan" } });
     setIcon(rescan, "refresh-cw");
@@ -595,6 +627,8 @@ export class TaskHubView extends ItemView {
       }
 
       const actions = card.createDiv({ cls: "th-project-actions" });
+      const tasksBtn = actions.createEl("button", { cls: "th-btn mod-cta", text: "Tasks and steps", attr: { "data-fk": `proj-tasks-${p.name}` } });
+      tasksBtn.addEventListener("click", () => this.showTasks(p.name));
       const show = actions.createEl("button", { cls: "th-btn", text: "Show on board", attr: { "data-fk": `proj-show-${p.name}` } });
       show.addEventListener("click", () => this.showProject(p.name));
       const notePath = p.notePath;

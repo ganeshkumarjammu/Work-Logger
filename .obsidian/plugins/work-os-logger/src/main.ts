@@ -621,6 +621,14 @@ export default class WorkOSLogger extends Plugin {
       await this.finishTaskFile(f);
       return true;
     },
+    /** Makes a task note from the Task Note template, the same as Menu → T, without opening it or starting a timer. */
+    createTask: async (name: string, project: string | null): Promise<string | null> => {
+      if (!safeName(name)) return null;
+      const file = await this.createTask(name, project, { start: false, open: false });
+      return file.path;
+    },
+    /** Makes a project with all its parts, the same as Menu → N, without opening it. Returns the project's folder name. */
+    createProject: async (name: string): Promise<string | null> => this.createProject(name, { open: false }),
   };
 
   async onload(): Promise<void> {
@@ -2734,11 +2742,11 @@ export default class WorkOSLogger extends Plugin {
     new PromptModal(this.app, "New project name", (raw) => void this.createProject(raw)).open();
   }
 
-  async createProject(raw: string): Promise<void> {
+  async createProject(raw: string, opts: { open?: boolean } = {}): Promise<string | null> {
     // folder and file names have no spaces (Team_Offsite/Team_Offsite.md); the headings keep the words as typed
     const title = safeName(raw);
     const name = fileSlug(raw);
-    if (!name) return;
+    if (!name) return null;
     const base = `${pre(F.projects)}${name}`;
     const vars = { title, project: name, date: this.today() };
     await this.ensureFolder(`${base}/Tasks`);
@@ -2751,8 +2759,9 @@ export default class WorkOSLogger extends Plugin {
       const link = `- [[${name}]]`;
       await this.edit(index, (c) => (c.includes(link) ? c : insertUnderHeading(c, "## Active", link)));
     }
-    await this.openFile(home);
+    if (opts.open !== false) await this.openFile(home);
     new Notice(`Project "${name}" created with Info, Learning Notes, Explain It and Tasks.`);
+    return name;
   }
 
   async captureClipboard(): Promise<void> {

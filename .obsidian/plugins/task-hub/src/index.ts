@@ -10,6 +10,9 @@ export type IndexState = { status: "loading" } | { status: "error"; message: str
 
 type Frontmatter = FrontMatterCache | undefined;
 
+/** What task notes write when they belong to no project (Work OS writes "No project"). */
+const NO_PROJECT_WORDS: ReadonlySet<string> = new Set(["", "no project", "none", "-", "{{project}}"]);
+
 function fmGet(fm: Frontmatter, key: string): unknown {
   return fm ? (fm as Record<string, unknown>)[key] : undefined;
 }
@@ -19,7 +22,7 @@ function fmTags(fm: Frontmatter): string[] {
 }
 
 /** Links each checkbox to its nearest checkbox ancestor; returns the top-level ones. */
-function buildTree(items: readonly ListItemCache[], lines: readonly string[]): Subtask[] {
+function buildTree(items: readonly ListItemCache[], lines: readonly string[], sectionAt: (line: number) => string): Subtask[] {
   const byLine = new Map<number, ListItemCache>();
   for (const i of items) byLine.set(i.position.start.line, i);
   const nodes = new Map<number, Subtask>();
@@ -28,7 +31,7 @@ function buildTree(items: readonly ListItemCache[], lines: readonly string[]): S
     const line = i.position.start.line;
     const raw = lines[line] ?? "";
     if (isBlankTask(raw)) continue; // an empty `- [ ]` left in a template
-    nodes.set(line, { line, raw, text: cleanTitle(raw), status: symbolToStatus(i.task), children: [] });
+    nodes.set(line, { line, raw, text: cleanTitle(raw), status: symbolToStatus(i.task), section: sectionAt(line), children: [] });
   }
   const roots: Subtask[] = [];
   for (const [line, node] of [...nodes].sort((a, b) => a[0] - b[0])) {
@@ -126,14 +129,25 @@ export class TaskIndex {
     return (tag.length > 0 && tags.includes(tag)) || tags.includes("type/task");
   }
 
-  /** `Projects/Foo/any/depth.md` → "Foo"; `Projects/Bar.md` → "Bar"; a `type: project` note → its name. */
+  /**
+   * `Projects/Foo/any/depth.md` → "Foo"; `Projects/Bar.md` → "Bar" (unless it is some other kind of note, such as an
+   * index or the recurring-work list); a `type: project` note → its name.
+   */
   private projectKeyFor(file: TFile): string | null {
     const root = this.settings().projectsFolder;
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
     if (root && file.path.startsWith(`${root}/`)) {
       const parts = file.path.slice(root.length + 1).split("/");
-      return parts.length > 1 ? (parts[0] ?? null) : file.basename;
+      if (parts.length > 1) return parts[0] ?? null;
+      return this.isRootProject(file, fm) ? file.basename : null;
     }
-    return this.isProjectNote(this.app.metadataCache.getFileCache(file)?.frontmatter) ? file.basename : null;
+    return this.isProjectNote(fm) ? file.basename : null;
+  }
+
+  /** A note straight inside the projects folder is a project if it says so, or if it is untyped and not an index. */
+  private isRootProject(file: TFile, fm: Frontmatter): boolean {
+    if (this.isProjectNote(fm)) return true;
+    return fmGet(fm, "type") === undefined && !/index$/i.test(file.basename);
   }
 
   private linkDest(ref: string, source: string): TFile | null {
@@ -141,10 +155,10 @@ export class TaskIndex {
     return target ? this.app.metadataCache.getFirstLinkpathDest(target, source) : null;
   }
 
-  /** `project:: [[X]]`, `project: "[[X]]"`, `projects: [...]` (TaskNotes) or plain text. */
+  /** `project:: [[X]]`, `project: "[[X]]"`, `projects: [...]` (TaskNotes) or plain text. "No project" means none. */
   private projectRef(value: unknown, source: string): string | null {
     const first = Array.isArray(value) ? (value.find((v): v is string => typeof v === "string") ?? null) : value;
-    if (typeof first !== "string" || first.trim() === "") return null;
+    if (typeof first !== "string" || NO_PROJECT_WORDS.has(first.replace(/^\[\[|\]\]$/g, "").trim().toLowerCase())) return null;
     const dest = this.linkDest(first, source);
     if (dest) return this.projectKeyFor(dest) ?? dest.basename;
     return first.replace(/^\[\[|\]\]$/g, "").trim();
@@ -180,16 +194,16 @@ export class TaskIndex {
     const fileProject = this.projectKeyFor(file);
     const routine = new Set(s.ignoreHeadings.map((h) => h.toLowerCase()));
     const headings = cache.headings ?? [];
-    const headingAt = (line: number): string => {
+    const sectionAt = (line: number): string => {
       let name = "";
       for (const h of headings) {
         if (h.position.start.line > line) break;
         name = h.heading;
       }
-      return headingName(name).toLowerCase();
+      return headingName(name);
     };
-    const roots = buildTree(items, lines).filter((n) => {
-      if (!isNote && routine.has(headingAt(n.line))) return false;
+    const roots = buildTree(items, lines, sectionAt).filter((n) => {
+      if (!isNote && routine.has(n.section.toLowerCase())) return false;
       // `- [ ] [[Task note]]`: the task note already has its own card
       const target = isNote ? null : linkOnlyTarget(n.raw);
       const dest = target ? this.app.metadataCache.getFirstLinkpathDest(target, file.path) : null;
@@ -266,7 +280,7 @@ export class TaskIndex {
       for (const c of root.children) {
         if (!isIncluded(c.path, s)) continue;
         if (c instanceof TFolder) ensure(c.name, this.folderNote(c));
-        else if (c instanceof TFile && c.extension === "md") ensure(c.basename, c.path);
+        else if (c instanceof TFile && c.extension === "md" && this.isRootProject(c, this.app.metadataCache.getFileCache(c)?.frontmatter)) ensure(c.basename, c.path);
       }
     }
     for (const f of this.app.vault.getMarkdownFiles()) {

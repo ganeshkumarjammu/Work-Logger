@@ -1759,7 +1759,15 @@ var WorkOSLogger = class extends import_obsidian2.Plugin {
         if (!f || this.fm(f).type !== "task") return false;
         await this.finishTaskFile(f);
         return true;
-      }
+      },
+      /** Makes a task note from the Task Note template, the same as Menu → T, without opening it or starting a timer. */
+      createTask: async (name, project) => {
+        if (!safeName(name)) return null;
+        const file = await this.createTask(name, project, { start: false, open: false });
+        return file.path;
+      },
+      /** Makes a project with all its parts, the same as Menu → N, without opening it. Returns the project's folder name. */
+      createProject: async (name) => this.createProject(name, { open: false })
     });
     __publicField(this, "syncTimers", /* @__PURE__ */ new Map());
     __publicField(this, "applyTimer", null);
@@ -3662,10 +3670,10 @@ Last step: fill "Explain it" (5 short lines).`, 8e3);
   newProject() {
     new PromptModal(this.app, "New project name", (raw) => void this.createProject(raw)).open();
   }
-  async createProject(raw) {
+  async createProject(raw, opts = {}) {
     const title = safeName(raw);
     const name = fileSlug(raw);
-    if (!name) return;
+    if (!name) return null;
     const base = `${pre(F.projects)}${name}`;
     const vars = { title, project: name, date: this.today() };
     await this.ensureFolder(`${base}/Tasks`);
@@ -3678,8 +3686,9 @@ Last step: fill "Explain it" (5 short lines).`, 8e3);
       const link = `- [[${name}]]`;
       await this.edit(index, (c) => c.includes(link) ? c : insertUnderHeading(c, "## Active", link));
     }
-    await this.openFile(home);
+    if (opts.open !== false) await this.openFile(home);
     new import_obsidian2.Notice(`Project "${name}" created with Info, Learning Notes, Explain It and Tasks.`);
+    return name;
   }
   async captureClipboard() {
     let text = "";

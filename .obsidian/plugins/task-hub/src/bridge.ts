@@ -11,7 +11,14 @@ export interface WorkOsApi {
   start(path: string | null, label: string): Promise<void>;
   stop(): Promise<void>;
   finish(path: string): Promise<boolean>;
+  /** Work OS 4.14+: a task note from its template, not opened, no timer. Returns its path. */
+  createTask?(name: string, project: string | null): Promise<string | null>;
+  /** Work OS 4.14+: a project folder with all its parts, not opened. Returns the project's folder name. */
+  createProject?(name: string): Promise<string | null>;
 }
+
+/** What is being timed now. */
+export type Timing = NonNullable<ReturnType<WorkOsApi["current"]>>;
 
 /** Fired by Work OS Logger whenever its timer starts, stops or changes. */
 export const TIMER_EVENT = "work-os:timer";
