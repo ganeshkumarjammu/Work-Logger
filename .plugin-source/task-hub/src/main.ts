@@ -16,6 +16,7 @@ import { FOCUS_ICON, FocusTimer, runLabel, type FocusRun } from "./focus";
 import { CorrectModal, FocusPickerModal, StartFocusModal, StartRoutineModal, StopModal, openStepMenu, type StartAnswers } from "./focus-modals";
 import { FocusBanner, NowBar } from "./now-bar";
 import { openEntries, type MenuEntry } from "./move-menu";
+import { cheer, routineCheer } from "./celebrate";
 import { Recorder } from "./record";
 import { PhoneHeader } from "./phone-header";
 import { RitualNotes } from "./ritual-note";
@@ -24,8 +25,8 @@ import { PracticeStore, moveOldRecords } from "./routine-store";
 import { NewProjectModal, QuickAddModal } from "./quick-add";
 import { DEFAULT_SETTINGS, TaskHubSettingTab, needsWorkOsSetup, parseSettings, workOsSettings, type TaskHubSettings } from "./settings";
 import { TaskHubView, VIEW_TYPE } from "./view";
-import { TIME_BLOCK, dueToken, scheduledToken } from "./parse";
-import { activePractices, editPlans, type Practice, type RoutineEntry } from "./practice-log";
+import { TIME_BLOCK, dueToken, formatEst, scheduledToken } from "./parse";
+import { activePractices, editPlans, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
 import { todayIso, type Mode } from "./ui";
 import { TaskWriter } from "./writer";
 
@@ -223,8 +224,31 @@ export default class TaskHubPlugin extends Plugin {
   openStop(): void {
     const run = this.focus.run;
     if (!run) return;
-    if (run.pausedAt !== null) this.focus.stop();
+    if (run.pausedAt !== null) {
+      this.focus.stop();
+      void this.cheerStop(run, run.banked);
+    }
     else new StopModal(this, run).open();
+  }
+
+  /** Stopping the timer is an end too, so it's rewarded: the routine's run of days, or how far today's focus got. Under a minute, nothing is claimed. */
+  async cheerStop(run: FocusRun, minutes: number): Promise<void> {
+    if (!this.settings.celebrate || minutes < 1) return;
+    await this.record.settled();
+    const today = todayIso();
+    const { book } = this.practice;
+    const p = run.practice === null ? null : activePractices(book, today).find((x) => x.name === run.practice);
+    if (p) {
+      cheer(activeDocument, null, routineCheer(book, p, today, minutes));
+      return;
+    }
+    const total = focusedMinutes(book, this.dayLog.entries, today, today);
+    const part = (n: number): number => Math.min(1, Math.max(0, n / this.settings.dailyMinutes));
+    const full = part(total) === 1 && part(total - minutes) < 1;
+    cheer(activeDocument, null, {
+      head: `${formatEst(minutes)} focused`, what: run.what || run.title,
+      note: full ? "That's all the time you had for today" : total > minutes ? `${formatEst(total)} today` : run.why ? `For: ${run.why}` : "", from: part(total - minutes), to: part(total), big: full,
+    });
   }
 
   openCorrect(): void {

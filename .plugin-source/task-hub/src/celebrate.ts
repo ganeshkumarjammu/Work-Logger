@@ -1,3 +1,6 @@
+import { formatEst } from "./parse";
+import { activePractices, isDue, runNow, type Practice, type PracticeBook } from "./practice-log";
+
 /** A short, honest reward: pieces fly from the tick you just made. Drawn here, nothing is loaded. */
 const COLORS = ["green", "orange", "blue", "purple", "yellow", "pink"] as const;
 
@@ -54,6 +57,18 @@ export interface Cheer {
   from: number;
   to: number;
   big: boolean;
+}
+
+/** A routine done, ticked or timed. Your run of days is said first; when there's none yet, simply that it's done. */
+export function routineCheer(book: PracticeBook, p: Practice, today: string, minutes: number): Cheer {
+  const run = runNow(book, p, today);
+  const left = activePractices(book, today).filter((x) => isDue(book, x, today)).length;
+  return {
+    head: run > 1 ? `${run} ${p.schedule.kind === "daily" ? "days" : "times"} in a row!` : "Routine done",
+    what: minutes > 0 ? `${p.name}, ${formatEst(minutes)}` : p.name,
+    note: left === 0 ? "All routines for today are done" : p.why ? `For: ${p.why}` : `${left} more today`,
+    from: 0, to: 1, big: left === 0 || [7, 21, 30, 50, 100, 200, 365].includes(run),
+  };
 }
 
 const ROUND = 2 * Math.PI * 26;

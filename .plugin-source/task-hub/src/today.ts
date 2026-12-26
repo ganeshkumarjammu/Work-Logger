@@ -156,7 +156,8 @@ export class TodayPane {
         at.facts.dataset["fit"] = words;
         for (const box of [at.facts, at.meta]) box.querySelectorAll(".th-fit").forEach((x) => x.remove());
         fact(at.facts, FIT_ICON[f.kind], fitShort(f), words, `th-fit is-${f.kind}`);
-        at.meta.createSpan({ cls: "th-fit", text: words });
+        // Without a time, the field beside it already asks for one.
+        if (f.kind !== "unset") at.meta.createSpan({ cls: "th-fit", text: words });
         if (f.kind !== "unset" && f.kind !== "over") at.meta.createSpan({ cls: "th-fit", text: p.measured ? `Counted at ${p.ratio.toFixed(1)}×, your real pace` : `Counted at ${p.ratio}×, because plans run over` });
       });
     };

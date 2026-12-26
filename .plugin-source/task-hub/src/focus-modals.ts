@@ -328,7 +328,8 @@ export class StopModal extends Modal {
       }
       if (plugin.focus.run?.startedAt === run.startedAt) {
         const said = cleanFieldText(got.input.value);
-        plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(run.what ? { got: said } : { what: said }) });
+        const minutes = plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(run.what ? { got: said } : { what: said }) });
+        void plugin.cheerStop(run.what ? run : { ...run, what: said }, run.banked + minutes);
         const words = note?.value.trim() ?? "";
         // If it can't be saved, the words stay on screen to copy.
         if (ritual && words) void plugin.ritualNotes.write(ritual, stamp(span.start).slice(0, 10), words).catch((e2: unknown) => new Notice(`Could not save your note (${e2 instanceof Error ? e2.message : String(e2)}). You wrote:\n${words}`, 0));

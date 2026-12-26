@@ -1,7 +1,7 @@
 import { Keymap, Notice, moment, setIcon } from "obsidian";
 import type TaskHubPlugin from "./main";
 import { dateButton, dayChip } from "./date-pick";
-import { cheer, tickPlace } from "./celebrate";
+import { burst, cheer, tickPlace } from "./celebrate";
 import { belongs, whatOf } from "./diary";
 import { kindIcon } from "./focus-modals";
 import { todayTasks } from "./insight";
@@ -190,7 +190,7 @@ export function renderRow(parent: HTMLElement, host: PaneHost, task: Task, today
   if (task.status !== "done") statusMark(r.meta, task.status);
   if (live) dateButton(r.meta, host, task, { fk: "row-date-more", short: whole, whole, cls: late ? "th-late" : "" });
   for (const b of [live ? "" : whole === "Set a date" ? "" : whole, from === task.title ? "" : from, progress(task)]) if (b) r.meta.createSpan({ text: b });
-  if (task.why) r.more.createDiv({ cls: "th-row-why", text: task.why });
+  if (task.why) r.meta.createSpan({ cls: "th-row-why", text: `Why: ${task.why}` });
   taskTime(opts.inline ? r.side : r.meta, host, task);
 
   r.whenOpen(() => stepList(r.more.createDiv({ cls: "th-row-steps" }), host, task));
@@ -226,7 +226,11 @@ export function renderSteps(parent: HTMLElement, host: PaneHost, task: Task, nod
     if (n.status === "now" || n.status === "doing" || n.status === "cancelled") row.createSpan({ cls: `th-tag th-tag-${n.status}`, text: STATUSES[n.status].label });
     const minutes = stepMinutes(host, task, name);
     if (minutes > 0) row.createSpan({ cls: "th-tag", text: formatEst(minutes) });
-    cb.addEventListener("change", () => void host.plugin.writer.setSubtaskStatus(path, n.line, n.raw, cb.checked ? "done" : "open"));
+    cb.addEventListener("change", () => {
+      // A step is a small win: a few pieces, and no card in the way of the next one.
+      if (cb.checked && host.plugin.settings.celebrate) burst(cb.ownerDocument, cb.getBoundingClientRect(), false);
+      void host.plugin.writer.setSubtaskStatus(path, n.line, n.raw, cb.checked ? "done" : "open");
+    });
     if (n.children.length > 0) renderSteps(li, host, task, n.children, name);
   }
 }

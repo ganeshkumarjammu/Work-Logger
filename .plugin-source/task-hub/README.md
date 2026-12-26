@@ -26,6 +26,12 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.28.0
+
+- **Stopping the timer is rewarded too.** A routine shows your days in a row; a task shows the minutes you focused and how much of today's time that fills. Ticking a step throws a few pieces. Before, only ticking a task or routine did.
+- **An opened routine takes two or three lines, not five:** why, the last 7 days, and the buttons. Totals and the year's numbers show when you point at the squares, and in *Year*. *Edit this routine…* is under "⋯".
+- An opened task keeps its buttons beside its name, and asks for its time once, not twice.
+
 ## What's new in 1.27.0
 
 - **One note per routine holds everything:** its plan, every time you did it, your words and the summary. The daily note has one line that links to it. Task Hub reads every total from these notes, so you can also correct a line there by hand.
@@ -34,7 +40,7 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - The plan is one line you can read: `**Plan:** 10m · Sat · 2026-12-26 → 2027-12-25 · goal 42`, with `every day`, `Mon, Thu`, `day 5` or `last day`, and `no end` for a routine without one.
 - **Correct anything about a routine.** Open its row on Today: **Times** lists every time you did it. Click one to change its day, start, end, length or words, or to delete it. The summary and the daily note follow.
 - **Forgot to log a day?** The days you missed are listed there. Tap one and save. A start time isn't needed.
-- **Edit routine:** its name, reason, length, days, first and last day. A new name keeps the whole history and renames its note. New days count from today, or from the start if the old ones were a mistake.
+- **Edit this routine…** (under "⋯"): its name, reason, length, days, first and last day. A new name keeps the whole history and renames its note. New days count from today, or from the start if the old ones were a mistake.
 - Unticking a routine that was timed takes its times out everywhere, and Undo brings them back.
 
 ## What's new in 1.26.0

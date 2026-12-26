@@ -1,12 +1,12 @@
 import { Modal, type App } from "obsidian";
-import { cheer, tickPlace } from "./celebrate";
+import { cheer, routineCheer, tickPlace } from "./celebrate";
 import { shortDate } from "./diary";
 import { addDays, daysBetween } from "./insight";
 import { minuteChoices } from "./focus-modals";
 import { cleanFieldText, type Undo } from "./model";
 import { formatEst } from "./parse";
 import {
-  FOREVER, activePractices, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, practiceName, replacePlan, tally, runNow, yearLines, type Practice, type PracticeBook,
+  FOREVER, activePractices, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, practiceName, replacePlan, tally, yearLines, type Practice, type PracticeBook,
 } from "./practice-log";
 import { choices } from "../../shared/time-field";
 import { usualGoal } from "./routine-file";
@@ -44,9 +44,8 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   }
   for (const { file, note } of store.all()) {
     if (note.unread === null) continue;
-    const bad = sec.createDiv({ cls: "th-rest" });
-    bad.createSpan({ cls: "th-late", text: `${note.name}: its plan can't be read, so it isn't counted: “${note.unread}”` });
-    button(bad, `prac-bad-${note.name}`, { label: "Open its note", onClick: () => void host.plugin.openPath(file.path, -1, false) }, `Open the note of ${note.name}`);
+    const says = `${note.name} isn't counted: its plan line can't be read: “${note.unread}”`;
+    button(sec, `prac-bad-${note.name}`, { label: `${note.name}: fix its plan line`, icon: "alert-triangle", onClick: () => void host.plugin.openPath(file.path, -1, false) }, `${says}. Open its note`).title = says;
   }
   const daily = active.filter((p) => p.schedule.kind === "daily").length;
   if (daily > 2) sec.createEl("p", { cls: "th-hint", text: `${daily} a day is a lot. One or two get done; five get dropped.` });
@@ -82,8 +81,8 @@ export function openRoutineEdit(plugin: TaskHubPlugin, p: Practice): void {
 const turnName = (p: Practice, day: string, today: string): string =>
   p.schedule.kind === "week" ? (WEEKDAYS[new Date(`${day}T00:00:00`).getDay()] ?? day) : shortDate(day, today.slice(0, 4));
 
-/** Squares shown: two weeks of days, or enough turns to see a habit. */
-const STRIP: Record<Schedule["kind"], number> = { daily: 14, week: 8, month: 12 };
+/** Squares shown: a week of days, or enough turns to see a habit. */
+const STRIP: Record<Schedule["kind"], number> = { daily: 7, week: 8, month: 12 };
 
 function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string): void {
   const store = host.plugin.practice;
@@ -110,23 +109,18 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
       };
     }, minutes > 0 && before === 0).then((ok) => {
       if (!ok || minutes === 0 || before > 0 || !host.plugin.settings.celebrate) return;
-      const run = runNow(store.book, p, today);
-      const due = activePractices(store.book, today).filter((x) => isDue(store.book, x, today)).length;
-      const week = [7, 21, 30, 50, 100, 200, 365].includes(run);
-      cheer(doc, at, {
-        head: run > 1 ? `${run} ${p.schedule.kind === "daily" ? "days" : "times"} in a row!` : "Routine done",
-        what: p.name, note: due === 0 ? "All routines for today are done" : `${due} more ${due === 1 ? "routine" : "routines"} today`, from: 0, to: 1, big: week || due === 0,
-      });
+      cheer(doc, at, routineCheer(store.book, p, today, minutes));
     });
   };
   const left = daysBetween(today, p.to) + 1;
   const timing = host.plugin.focus.run?.practice === p.name;
-  const { row, facts, side, meta, more } = lineRow(ul, `prac-${p.name}`, p.name, (line) => {
+  const { row, facts, side, meta } = lineRow(ul, `prac-${p.name}`, p.name, (line) => {
     const check = line.createEl("input", { type: "checkbox", cls: "th-check", attr: { "aria-label": `Practised ${p.name} today`, "data-fk": `prac-${p.name}` } });
     check.checked = t.today !== null;
     check.addEventListener("change", () => log(check.checked ? p.minutes : 0));
   });
   row.toggleClass("is-done", t.today !== null);
+  row.addClass("th-routine");
 
   const due = lastDue(p, today);
   const often = p.schedule.kind === "daily" ? "a day" : describeSchedule(p.schedule);
@@ -135,29 +129,34 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   const [short, count] = !isRitual(p)
     ? [`${t.days}/${p.goal}`, `${t.days} of ${p.goal} ${p.schedule.kind === "daily" ? "days" : "times"}`]
     : p.schedule.kind === "daily" ? [`${week}/7`, `${week} of the last 7 days`] : [`${t.days}×`, `Done ${t.days} ${t.days === 1 ? "time" : "times"}`];
-  const late = t.today ? "" : due !== null && due < today ? `Due since ${turnName(p, due, today)}. Doing it late still counts` : t.missedYesterday ? "Missed yesterday, so 5 minutes today counts" : "";
+  // Said as the next small step, never as a telling-off: that's what brings you back.
+  const late = t.today ? "" : due !== null && due < today ? `Due since ${turnName(p, due, today)}. Late still counts` : t.missedYesterday ? "Never miss twice: 5 minutes counts" : "";
   if (late) fact(facts, "alert-triangle", "", late, "th-late");
   fact(facts, "check", short, count);
   fact(facts, "clock", formatEst(p.minutes), goal);
 
   const year = yearLines({ practices: store.book.practices.filter((x) => x.name === p.name), sessions: store.book.sessions.filter((x) => x.name === p.name) }, Number(today.slice(0, 4)), today)[0];
   const total = store.book.sessions.reduce((n, s) => n + (s.name === p.name ? s.minutes : 0), 0);
-  if (p.why) more.prepend(createDiv({ cls: "th-row-why", text: p.why }));
-  if (late) meta.createSpan({ cls: "th-late", text: late });
-  for (const words of [count, goal, total > 0 ? `${formatEst(total)} in total` : "", isRitual(p) ? "" : left === 1 ? "Last day" : `${left} days left`, year && year.percent !== null ? `${today.slice(0, 4)}: ${year.done} done, ${year.missed} missed, ${year.percent}%` : ""]) if (words) meta.createSpan({ text: words });
+  if (p.why) meta.createSpan({ cls: "th-row-why", text: p.why });
+  if (late) meta.createSpan({ cls: "th-nudge", text: late });
 
-  // Its last turns as they really went: filled = done, hollow = missed.
+  // Its last turns as they really went: filled = done, hollow = still open. The rest of the numbers are one hover away, and in Year.
   const strip: string[] = [];
   for (let d = due; d !== null && strip.length < STRIP[p.schedule.kind]; d = lastDue(p, addDays(d, -1))) strip.unshift(d);
   if (strip.length > 0) {
     const did = new Set(strip.filter((d) => doneFor(store.book, p, d)));
-    const dots = meta.createDiv({ cls: "th-days", attr: { role: "img", "aria-label": `Done ${did.size} of the last ${strip.length} ${p.schedule.kind === "daily" ? "days" : "times"}` } });
+    const words = isRitual(p) ? `${did.size} of ${strip.length}${p.schedule.kind === "daily" ? " days" : ""}` : count;
+    const all = [words, total > 0 ? `${formatEst(total)} in total` : "", year && year.percent !== null ? `${today.slice(0, 4)}: ${year.done} done, ${year.missed} missed, ${year.percent}%` : ""].filter((x) => x !== "").join(" · ");
+    const box = meta.createSpan({ cls: "th-strip", attr: { title: all } });
+    const dots = box.createSpan({ cls: "th-days", attr: { role: "img", "aria-label": `Done ${did.size} of the last ${strip.length} ${p.schedule.kind === "daily" ? "days" : "times"}` } });
     for (const d of strip) dots.createSpan({ cls: `th-day${did.has(d) ? " is-on" : ""}${d === due ? " is-today" : ""}` });
+    box.createSpan({ text: words });
   }
+  meta.createSpan({ text: `${formatEst(p.minutes)} ${often}` });
+  if (!isRitual(p)) meta.createSpan({ text: left === 1 ? "Last day" : `${left} days left` });
 
   // Picking a time means "I did this much today", so before that it asks instead of showing a number.
   const done = meta.createDiv({ cls: "th-timed" });
-  if (t.today) done.createSpan({ text: "Done today", attr: { "aria-hidden": "true" } });
   // Timed today: its start and end are what's changed, so every note stays right.
   if (timedToday.length > 0) button(done, `prac-min-${p.name}`, { label: `${formatEst(t.today?.minutes ?? 0)} · Edit`, icon: "pencil", onClick: times }, `Edit today's times of ${p.name}`);
   else timeSelect(done, { app: host.plugin.app, fk: `prac-min-${p.name}`, question: `How long did you do ${p.name} today?`, placeholder: "Log time", minutes: t.today?.minutes ?? null, max: 1439, onSet: log });
@@ -165,11 +164,8 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   if (timing) button(side, `prac-time-${p.name}`, { label: "Stop timer", icon: "square", primary: true, onClick: () => host.plugin.openStop() });
   else button(side, `prac-time-${p.name}`, { label: "Start", icon: "play", onClick: () => host.plugin.focusOnPractice(p) }, `Start the timer for ${p.name}`);
   button(done, `prac-times-${p.name}`, { label: "Times", icon: "list", onClick: times }, `Every time of ${p.name}: edit, delete, or add a day you forgot`);
-  button(done, `prac-edit-${p.name}`, { label: "Edit routine", icon: "settings-2", onClick: () => openRoutineEdit(host.plugin, p) }, `Edit ${p.name}: name, days, goal, reason`);
   button(side, `prac-stop-${p.name}`, { label: "More", icon: "more-horizontal", iconOnly: true, onClick: (at) => openEntries(at, [
-    { title: "Edit times, or add a missed day…", icon: "list", run: times },
     { title: "Edit this routine…", icon: "settings-2", run: () => openRoutineEdit(host.plugin, p) },
-    { title: "Write a note…", icon: "pencil", run: () => new RitualNoteModal(host.plugin, p, today).open() },
     { title: "Open its note", icon: "file-text", run: () => void host.plugin.ritualNotes.open(p) },
     ...(p.to > today ? [{ title: isRitual(p) ? "End this routine" : "End this practice", icon: "archive", run: () => {
     void host.act(`Ended: ${p.name}`, async (): Promise<Undo> => {

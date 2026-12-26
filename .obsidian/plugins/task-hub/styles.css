@@ -384,6 +384,20 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 .th-row-more { padding: 0 0 4px 28px; }
 .th-row-more[hidden] { display: none; }
 .th-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--th-space-3); font-size: var(--font-ui-small); color: var(--th-muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+/* A routine, open: its name and what you can do on one line, everything about it on the next. */
+/* Too narrow for a long name and its buttons side by side. A routine's name is short, so it stays on one line. */
+@container th (max-width: 460px) {
+  .th-row.is-expanded:not(.th-routine, .has-tools) .th-line { flex-wrap: wrap; }
+  .th-row.is-expanded:not(.th-routine, .has-tools) .th-row-title { flex: 1 1 150px; }
+  .th-row.is-expanded:not(.th-routine, .has-tools) .th-row-side { flex-basis: 100%; padding-left: 24px; }
+  .th-routine .th-timed button.th-btn .th-icon + span { display: none; }
+}
+.th-routine .th-row-more { padding-bottom: 2px; }
+.th-routine .th-row-meta { gap: 2px var(--th-space-3); }
+.th-routine .th-timed { margin-left: auto; }
+.th-routine.is-expanded .th-facts { display: none; }
+.th-strip { display: inline-flex; align-items: center; gap: var(--th-space-2); white-space: nowrap; }
+.th-nudge { color: var(--text-accent); }
 .th-row-why { font-size: var(--font-ui-small); color: var(--text-normal); overflow-wrap: anywhere; }
 /* Where setting the time is the job, the tools stay in the row and may take a second line. */
 .th-row.has-tools .th-line { flex-wrap: wrap; }
@@ -617,9 +631,7 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
   .th-row.has-tools .th-row-side { flex-wrap: nowrap; padding-left: 20px; }
   .th-load-line { flex-wrap: nowrap; }
   .th-load-main { font-size: var(--font-ui-small); }
-  .th-row.is-expanded .th-line { flex-wrap: wrap; }
-  .th-row.is-expanded .th-row-title { flex: 1 1 150px; }
-  .th-row:is(.is-expanded, .has-tools) .th-row-side { flex-basis: 100%; padding-left: 24px; }
+  .th-row.has-tools .th-row-side { flex-basis: 100%; padding-left: 24px; }
   .th-addbox > [data-fk="go-plan"] .th-icon + span, .th-foot > button.th-btn .th-icon + span { display: none; }
   .th-colnav { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: var(--th-space-3); padding: 3px; border-radius: var(--th-radius); background: var(--th-fill); }
   .th-root button.th-colnav-btn {
