@@ -107,7 +107,7 @@ test("a ritual's note is made at once, beside the day log, and only once", async
   const p: any = { name: "Morning sadhana", why: "calm" };
   const notes = make({ dayLogFile: "01_Journal/Day Log.md", ritualFolder: "" });
   await notes.ready(p);
-  assert.match(app.text("01_Journal/Morning sadhana.md"), /^---\ntype: ritual\n[\s\S]*\*\*Why:\*\* calm\n[\s\S]*## Notes\n$/);
+  assert.match(app.text("01_Journal/Morning sadhana.md"), /^---\ntype: routine\n[\s\S]*\*\*Why:\*\* calm\n[\s\S]*## Notes\n$/);
   await notes.ready(p);
   // Moved to another folder by hand: still the same note.
   await make({ dayLogFile: "01_Journal/Day Log.md", ritualFolder: "Rituals" }).ready(p);

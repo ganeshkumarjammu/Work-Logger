@@ -253,9 +253,9 @@ export class StopModal extends Modal {
     const did = form.createDiv({ cls: "vk-box" });
     did.createEl("p", { cls: "th-checkin-task", text: runLabel(run) });
     if (missed !== null) did.createEl("p", { cls: "vk-hint", text: `The check-in at ${clockOf(missed)} wasn't answered, so the end is set to that time. Change it if you worked longer.` });
-    // A ritual has its own note, so there's room for more than one line.
+    // A routine has its own note, so there's room for more than one line.
     const ritual = run.practice === null ? null : (plugin.practice.book.practices.find((p) => p.name === run.practice) ?? null);
-    const got = ritual ? { input: noteField(did, "What did you notice?", "Optional. It's kept in this ritual's own note") } : textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
+    const got = ritual ? { input: noteField(did, "What did you notice?", "Optional. It's kept in this routine's own note") } : textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
     const when = form.createDiv({ cls: "vk-box" });
     const row = when.createDiv({ cls: "vk-times" });
     const total = createEl("p", { cls: "vk-hint", attr: { "aria-live": "polite" } });

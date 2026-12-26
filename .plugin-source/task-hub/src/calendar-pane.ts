@@ -118,7 +118,7 @@ export class CalendarPane {
     const { host } = this;
     const rituals = ritualsOn(host.plugin.practice.book, day, today);
     const did = diary(day, host.plugin.focusLog.sessions, host.plugin.practice.book, all);
-    const count = [[items.length, "to do"], [rituals.length, rituals.length === 1 ? "ritual" : "rituals"], [did.rows.length, "done"]].filter(([n]) => n !== 0).map(([n, word]) => `${n} ${word}`).join(" · ");
+    const count = [[items.length, "to do"], [rituals.length, rituals.length === 1 ? "routine" : "routines"], [did.rows.length, "done"]].filter(([n]) => n !== 0).map(([n, word]) => `${n} ${word}`).join(" · ");
     const sec = foldSection(page, host, { key: "cal-day", tone: day === today ? "now" : day < today ? "done" : "doing", title: `${longDay.format(at(day))}${day === today ? ", today" : ""}`, count: count || "nothing yet" });
     if (day >= today) this.renderAdd(sec, day);
     for (const i of items) {
@@ -135,7 +135,7 @@ export class CalendarPane {
       for (const t of tasks) renderRow(ul, host, t, today, [...(day > today ? [{ key: "do", label: "Do today", icon: "sun", iconOnly: true, onClick: () => setStatus(host, t, "now", "Added to today") }] : []), moreAction(host, t)]);
     } else if (items.length === 0 && rituals.length === 0 && did.rows.length === 0) sec.createEl("p", { cls: "th-empty", text: day < today ? "Nothing on this day." : "Nothing on this day yet." });
     if (rituals.length > 0) {
-      sec.createEl("h4", { text: day < today ? "Rituals missed" : "Rituals" });
+      sec.createEl("h4", { text: day < today ? "Routines missed" : "Routines" });
       const ul = sec.createEl("ul", { cls: "th-cal-list" });
       for (const p of rituals) {
         const li = ul.createEl("li");
@@ -149,7 +149,7 @@ export class CalendarPane {
       const ul = sec.createEl("ul", { cls: "th-cal-list" });
       did.rows.forEach((r, i) => {
         const li = ul.createEl("li", { cls: r.done || r.ritual ? "is-done" : "" });
-        const word = r.done ? "Finished" : r.ritual ? "Ritual done" : "Worked on";
+        const word = r.done ? "Finished" : r.ritual ? "Routine done" : "Worked on";
         setIcon(li.createSpan({ cls: "th-icon", attr: { role: "img", "aria-label": word, title: word } }), r.done || r.ritual ? "check" : "timer");
         const { note } = r;
         if (note === null) li.createSpan({ cls: "th-cal-what", text: r.name });

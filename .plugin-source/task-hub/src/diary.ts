@@ -15,7 +15,7 @@ export interface FocusSession {
 }
 
 const STAMP = "\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}";
-const LINE = new RegExp(`^- (${STAMP}) → (${STAMP}) · (\\d+) min · (.+?)( · ritual)?(?: · \\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\])?\\s*$`);
+const LINE = new RegExp(`^- (${STAMP}) → (${STAMP}) · (\\d+) min · (.+?)( · (?:ritual|routine))?(?: · \\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\])?\\s*$`);
 
 /** Task and step together can be longer than one field. */
 export const cleanName = (s: string): string => s.replace(/[[\]()\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
@@ -37,7 +37,7 @@ export function stamp(ms: number): string {
 export function formatFocus(s: FocusSession): string {
   // A path with these characters can't be written as a plain link.
   const link = s.note && !/[#^|[\]]/.test(s.note) ? ` · [[${s.note}|${s.note.split("/").pop() ?? s.note}]]` : "";
-  return `- ${s.start} → ${s.end} · ${s.minutes} min · ${cleanName(s.name)}${s.ritual ? " · ritual" : ""}${link}`;
+  return `- ${s.start} → ${s.end} · ${s.minutes} min · ${cleanName(s.name)}${s.ritual ? " · routine" : ""}${link}`;
 }
 
 function parseFocus(line: string): FocusSession | null {

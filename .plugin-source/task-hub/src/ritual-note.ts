@@ -22,7 +22,7 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
   return area;
 }
 
-/** One note per ritual, made with the ritual itself. The daily note only gets a link. */
+/** One note per routine, made with the routine itself. The daily note only gets a link. */
 export class RitualNotes {
   private readonly app: App;
 
@@ -34,17 +34,17 @@ export class RitualNotes {
     // Its entries are dated, so without a folder of its own it lives beside the Day Log.
     const { ritualFolder, dayLogFile } = this.plugin.settings;
     const folder = ritualFolder || (dayLogFile.includes("/") ? dayLogFile.slice(0, dayLogFile.lastIndexOf("/")) : "");
-    const file = name.replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "") || "Ritual";
+    const file = name.replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "") || "Routine";
     return normalizePath(`${folder}/${file}.md`);
   }
 
-  /** In its folder, or wherever you moved it: then its properties say it's a ritual's note. */
+  /** In its folder, or wherever you moved it: then its properties say it's a routine's note. */
   find(name: string): TFile | null {
     const path = this.path(name);
     const here = this.app.vault.getAbstractFileByPath(path);
     if (here instanceof TFile) return here;
     const file = path.slice(path.lastIndexOf("/") + 1);
-    return this.app.vault.getMarkdownFiles().find((f) => f.name === file && this.app.metadataCache.getFileCache(f)?.frontmatter?.["type"] === "ritual") ?? null;
+    return this.app.vault.getMarkdownFiles().find((f) => f.name === file && ["routine", "ritual"].includes(String(this.app.metadataCache.getFileCache(f)?.frontmatter?.["type"]))) ?? null;
   }
 
   private async make(p: Practice): Promise<TFile> {
@@ -55,10 +55,10 @@ export class RitualNotes {
     if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
     const practice = this.app.vault.getAbstractFileByPath(this.plugin.practice.path());
     const record = practice instanceof TFile ? `**Record:** ${this.app.fileManager.generateMarkdownLink(practice, path)}\n` : "";
-    return this.app.vault.create(path, `---\ntype: ritual\ncreated: ${stamp(Date.now()).slice(0, 10)}\narea:\ntags: []\n---\n\n# ${p.name}\n\n${p.why ? `**Why:** ${p.why}\n` : ""}${record}\n${HEADING}\n`);
+    return this.app.vault.create(path, `---\ntype: routine\ncreated: ${stamp(Date.now()).slice(0, 10)}\narea:\ntags: []\n---\n\n# ${p.name}\n\n${p.why ? `**Why:** ${p.why}\n` : ""}${record}\n${HEADING}\n`);
   }
 
-  /** Makes the note if it isn't there yet. A problem is told, but never stops the ritual itself. */
+  /** Makes the note if it isn't there yet. A problem is told, but never stops the routine itself. */
   async ready(p: Practice): Promise<void> {
     if (this.find(p.name)) return;
     try {

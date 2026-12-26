@@ -91,7 +91,7 @@ export default class TaskHubPlugin extends Plugin {
     this.addCommand({ id: "open-board", name: "Open board", callback: () => void this.activateView("board") });
     this.addCommand({ id: "open-today", name: "Open Today", icon: "sun", callback: () => void this.activateView("today") });
     this.addCommand({ id: "open-calendar", name: "Open calendar", icon: "calendar", callback: () => void this.activateView("calendar") });
-    this.addCommand({ id: "ritual-year", name: "Rituals this year", icon: "flame", callback: () => void this.activateView("year") });
+    this.addCommand({ id: "ritual-year", name: "Routines this year", icon: "flame", callback: () => void this.activateView("year") });
     this.addCommand({ id: "plan-tomorrow", name: "Plan tomorrow", icon: "moon", callback: () => void this.activateView("plan") });
     this.addCommand({ id: "review-old", name: "Review old tasks", icon: "archive", callback: () => void this.activateView("review") });
     this.addCommand({ id: "toggle-note", name: "Hide or show this note's checkboxes in Task Hub", icon: "eye-off", checkCallback: (checking) => {
@@ -345,7 +345,7 @@ export default class TaskHubPlugin extends Plugin {
     };
   }
 
-  /** One finished stretch of focus: into the logs, your notes, and the task's or ritual's total. Under a minute, it leaves no trace. */
+  /** One finished stretch of focus: into the logs, your notes, and the task's or routine's total. Under a minute, it leaves no trace. */
   saveStretch(run: FocusRun, end: number, minutes: number, log: boolean, got: string): void {
     const task = this.focusedTask(run);
     const session = minutes > 0 ? Recorder.sessionOf({ ...run, path: task?.path ?? run.path }, end, minutes) : null;
@@ -375,7 +375,7 @@ export default class TaskHubPlugin extends Plugin {
     this.index.touch();
   }
 
-  /** Where a finished stretch's minutes go: a ritual's session, or the task. */
+  /** Where a finished stretch's minutes go: a routine's session, or the task. */
   private async logFocus(run: FocusRun, minutes: number): Promise<void> {
     if (run.practice !== null) {
       const today = stamp(run.startedAt).slice(0, 10);

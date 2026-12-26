@@ -25,7 +25,7 @@ export interface Session {
 const PRACTICE = /^- (.+?)(?: \[kind:: ([^\]]+)\])? \[mins:: (\d+)\] \[from:: (\d{4}-\d{2}-\d{2})\] \[to:: (\d{4}-\d{2}-\d{2})\] \[goal:: (\d+)\](?: \[on:: ([^\]]+)\])?(?: \[why:: ([^\]]*)\])?\s*$/;
 const SESSION = /^- (\d{4}-\d{2}-\d{2}) \[did:: ([^\]]+)\] \[mins:: (\d+)\]/;
 
-/** The end date of a daily ritual: it has none. */
+/** The end date of a daily routine: it has none. */
 export const FOREVER = "9999-12-31";
 export const isRitual = (p: Practice): boolean => p.to === FOREVER;
 
@@ -225,13 +225,13 @@ export interface YearLine {
   minutes: number;
 }
 
-/** One year of every ritual and practice, worked out from the log: nothing extra is written. */
+/** One year of every routine and practice, worked out from the log: nothing extra is written. */
 export function yearLines(b: PracticeBook, year: number, today: string): YearLine[] {
   const first = `${year}-01-01`;
   const last = `${year}-12-31` < today ? `${year}-12-31` : today;
   const byName = new Map<string, Practice[]>();
   for (const p of b.practices) byName.set(p.name, [...(byName.get(p.name) ?? []), p]);
-  // A ritual whose line was deleted still has its days in the log.
+  // A routine whose line was deleted still has its days in the log.
   for (const s of b.sessions) if (!byName.has(s.name)) byName.set(s.name, []);
   const out: YearLine[] = [];
   for (const [name, runs] of byName) {
@@ -284,6 +284,6 @@ export function percentOf(done: number, missed: number): number | null {
   return missed > 0 && p === 100 ? 99 : done > 0 && p === 0 ? 1 : p;
 }
 
-/** The first year with a ritual or a session. */
+/** The first year with a routine or a session. */
 export const firstYear = (b: PracticeBook, today: string): number =>
   Math.min(Number(today.slice(0, 4)), ...b.practices.map((p) => Number(p.from.slice(0, 4))), ...b.sessions.map((s) => Number(s.date.slice(0, 4))));

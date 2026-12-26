@@ -55,8 +55,8 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   // Weekly and monthly ones show from their day until done, and stay for the rest of that day.
   const shown = active.filter((p) => p.schedule.kind === "daily" || isDue(store.book, p, today) || tally(store.book, p, today).today !== null || host.plugin.focus.run?.practice === p.name);
   const did = shown.filter((p) => tally(store.book, p, today).today !== null).length;
-  const sec = foldSection(page, host, { key: "rituals", title: "Rituals", tone: "done", count: shown.length > 0 ? `${did} of ${shown.length} done` : "" });
-  if (active.length === 0) sec.createEl("p", { cls: "th-empty", text: "Nothing here yet. Add one ritual, daily, weekly or monthly, or one skill to practise for 30 days." });
+  const sec = foldSection(page, host, { key: "rituals", title: "Routines", tone: "done", count: shown.length > 0 ? `${did} of ${shown.length} done` : "" });
+  if (active.length === 0) sec.createEl("p", { cls: "th-empty", text: "Nothing here yet. Add one routine, daily, weekly or monthly, or one skill to practise for 30 days." });
   else {
     const resting = active.filter((p) => !shown.includes(p));
     const ul = sec.createEl("ul", { cls: "th-rows" });
@@ -70,17 +70,17 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   const daily = active.filter((p) => p.schedule.kind === "daily").length;
   if (daily > 2) sec.createEl("p", { cls: "th-hint", text: `${daily} a day is a lot. One or two get done; five get dropped.` });
   const foot = sec.createDiv({ cls: "th-foot" });
-  button(foot, "practice-new", { label: "Add ritual", icon: "plus", soft: true, onClick: () => new NewPracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
+  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new NewPracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
     await store.edit((t) => addPractice(t, p));
     await host.plugin.ritualNotes.ready(p);
     host.refresh();
-  }).open() }, "Add a ritual or practice");
-  if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every ritual");
-  if (store.book.practices.length > 0) button(foot, "practice-open", { label: "Practice note", icon: "file-text", onClick: () => void host.plugin.openPath(store.path(), -1, false) }, "Open the Practice note: every ritual and its record live there");
+  }).open() }, "Add a routine or practice");
+  if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
+  if (store.book.practices.length > 0) button(foot, "practice-open", { label: "Practice note", icon: "file-text", onClick: () => void host.plugin.openPath(store.path(), -1, false) }, "Open the Practice note: every routine and its record live there");
   const { entries } = host.plugin.dayLog;
   const total = focusedMinutes(store.book, entries, today, today);
   const week = focusedMinutes(store.book, entries, addDays(today, -6), today);
-  if (week > 0) fact(foot, "timer", `${formatEst(total)} today · ${formatEst(week)} in 7 days`, `Focused ${formatEst(total)} today and ${formatEst(week)} in 7 days, tasks and rituals together`);
+  if (week > 0) fact(foot, "timer", `${formatEst(total)} today · ${formatEst(week)} in 7 days`, `Focused ${formatEst(total)} today and ${formatEst(week)} in 7 days, tasks and routines together`);
   const now = discipline(store.book, entries, addDays(today, -1), 14);
   if (now.percent !== null) {
     const before = discipline(store.book, entries, addDays(today, -15), 14).percent;
@@ -121,8 +121,8 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
       const due = activePractices(store.book, today).filter((x) => isDue(store.book, x, today)).length;
       const week = [7, 21, 30, 50, 100, 200, 365].includes(run);
       cheer(doc, at, {
-        head: run > 1 ? `${run} ${p.schedule.kind === "daily" ? "days" : "times"} in a row!` : "Ritual done",
-        what: p.name, note: due === 0 ? "All rituals for today are done" : `${due} more ${due === 1 ? "ritual" : "rituals"} today`, from: 0, to: 1, big: week || due === 0,
+        head: run > 1 ? `${run} ${p.schedule.kind === "daily" ? "days" : "times"} in a row!` : "Routine done",
+        what: p.name, note: due === 0 ? "All routines for today are done" : `${due} more ${due === 1 ? "routine" : "routines"} today`, from: 0, to: 1, big: week || due === 0,
       });
     });
   };
@@ -165,13 +165,13 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   const done = meta.createDiv({ cls: "th-timed" });
   if (t.today) done.createSpan({ text: "Done today", attr: { "aria-hidden": "true" } });
   timeSelect(done, { app: host.plugin.app, fk: `prac-min-${p.name}`, question: `How long did you do ${p.name} today?`, placeholder: "Log time", minutes: t.today?.minutes ?? null, max: 1439, onSet: log });
-  button(side, `prac-note-${p.name}`, { label: "Write a note", icon: "pencil", iconOnly: true, onClick: () => new RitualNoteModal(host.plugin, p, today).open() }, `Write a note about ${p.name}`).title = "Write a note. It's kept in this ritual's own note";
+  button(side, `prac-note-${p.name}`, { label: "Write a note", icon: "pencil", iconOnly: true, onClick: () => new RitualNoteModal(host.plugin, p, today).open() }, `Write a note about ${p.name}`).title = "Write a note. It's kept in this routine's own note";
   if (timing) button(side, `prac-time-${p.name}`, { label: "Stop timer", icon: "square", primary: true, onClick: () => host.plugin.openStop() });
   else button(side, `prac-time-${p.name}`, { label: "Start", icon: "play", onClick: () => host.plugin.focusOnPractice(p) }, `Start the timer for ${p.name}`);
   button(side, `prac-stop-${p.name}`, { label: "More", icon: "more-horizontal", iconOnly: true, onClick: (at) => openEntries(at, [
     { title: "Write a note…", icon: "pencil", run: () => new RitualNoteModal(host.plugin, p, today).open() },
     { title: "Open its note", icon: "file-text", run: () => void host.plugin.ritualNotes.open(p) },
-    ...(p.to > today ? [{ title: isRitual(p) ? "End this ritual" : "End this practice", icon: "archive", run: () => {
+    ...(p.to > today ? [{ title: isRitual(p) ? "End this routine" : "End this practice", icon: "archive", run: () => {
     void host.act(`Ended: ${p.name}`, async (): Promise<Undo> => {
       const stopped = ended(p, today, t.today !== null);
       await store.edit((text) => replacePractice(text, p, stopped));
@@ -186,7 +186,7 @@ class NewPracticeModal extends Modal {
   }
 
   override onOpen(): void {
-    this.titleEl.setText("Add a ritual or practice");
+    this.titleEl.setText("Add a routine or practice");
     const form = this.contentEl.createEl("form", { cls: "th-quick" });
     let box = form.createDiv({ cls: "vk-box" });
     const wrap = (label: string): HTMLElement => {
@@ -234,7 +234,7 @@ class NewPracticeModal extends Modal {
     const readSchedule = (): Schedule =>
       often.value === "week" ? { kind: "week", days: boxes.filter((b) => b.box.checked).map((b) => b.n) } : often.value === "month" ? { kind: "month", day: Number(monthDay.value) } : { kind: "daily" };
     const days = wrap("For how long?").createEl("select");
-    days.createEl("option", { value: "0", text: "No end (a ritual)" });
+    days.createEl("option", { value: "0", text: "No end (a routine)" });
     for (const d of [7, 14, 30, 90, 365]) days.createEl("option", { value: String(d), text: `${d} days (a practice)` });
     days.value = "0";
     const err = form.createEl("p", { cls: "th-quick-err", attr: { id: "th-prac-err", role: "alert" } });

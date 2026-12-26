@@ -1,6 +1,6 @@
 import { addDays } from "./insight";
 
-/** When a ritual comes round. Stored as `[on:: Mon, Thu]`, `[on:: day 5]` or `[on:: last day]`; no field means every day. */
+/** When a routine comes round. Stored as `[on:: Mon, Thu]`, `[on:: day 5]` or `[on:: last day]`; no field means every day. */
 export type Schedule = { kind: "daily" } | { kind: "week"; days: readonly number[] } | { kind: "month"; day: number };
 
 /** 0 = Sunday, as in Date.getDay(). */

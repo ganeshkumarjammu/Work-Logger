@@ -9,12 +9,12 @@ export const FOCUS_ICON = "crosshair";
 
 export interface FocusRun {
   title: string;
-  /** The note the task lives in. null for a ritual. */
+  /** The note the task lives in. null for a routine. */
   path: string | null;
   /** The step, or your own words for it. "" = the task as a whole. */
   what: string;
   project: string | null;
-  /** The ritual or practice being timed; null when it's a task. */
+  /** The routine or practice being timed; null when it's a task. */
   practice: string | null;
   /** Purpose: what you're doing this for. */
   why: string;

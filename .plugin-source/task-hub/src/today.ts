@@ -147,7 +147,7 @@ export class TodayPane {
       fill.style.width = `${Math.min(100, Math.round((spent / s.dailyMinutes) * 100))}%`;
       bar.setAttr("aria-label", `${formatEst(spent)} of ${formatEst(s.dailyMinutes)} used`);
       const onNow = running > 0 ? host.plugin.focusedTask()?.id : undefined;
-      // Rituals still to come take their time first: they were promised first.
+      // Routines still to come take their time first: they were promised first.
       const room = Math.max(0, left - practiceMinutesLeft(host.plugin.practice.book, today));
       fits(shown.map((t) => (t.id === onNow ? { ...t, spentMinutes: (t.spentMinutes ?? 0) + running } : t)), p, room, s.dailyMinutes).forEach((f, i) => {
         const at = labels[i];

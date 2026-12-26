@@ -34,7 +34,7 @@ export function byDay(tasks: readonly Task[], goals: readonly Goal[] = [], proje
   return days;
 }
 
-/** Rituals and practices still to do on that day. The ones already done that day are part of what was done. */
+/** Routines and practices still to do on that day. The ones already done that day are part of what was done. */
 export function ritualsOn(book: PracticeBook, day: string, today: string): Practice[] {
   const did = new Set(book.sessions.filter((s) => s.date === day).map((s) => s.name));
   return activePractices(book, day).filter((p) => !did.has(p.name) && (fallsOn(p.schedule, day) || (day === today && isDue(book, p, today))));

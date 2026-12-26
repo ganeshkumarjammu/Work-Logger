@@ -210,16 +210,16 @@ export class Recorder {
     void this.run("the change", () => this.inDaily(stamp(Date.now()), false, (text) => removeFinished(text, name)));
   }
 
-  /** A ritual ticked without the timer. 0 takes it back. */
+  /** A routine ticked without the timer. 0 takes it back. */
   ticked(name: string, minutes: number): void {
     const now = stamp(Date.now());
     // Timed today already? Then its own line is there.
     const timed = this.plugin.focusLog.sessions.some((s) => s.ritual && s.name === name && s.start.startsWith(now.slice(0, 10)));
     if (timed && minutes > 0) return;
-    void this.run("the ritual", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes)));
+    void this.run("the routine", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes)));
   }
 
-  /** Your words live in the ritual's own note; the day only points to them. */
+  /** Your words live in the routine's own note; the day only points to them. */
   linkRitual(name: string, day: string, file: TFile): void {
     const at = `${day} 12:00`;
     const link = this.app.fileManager.generateMarkdownLink(file, dailyPath(this.app, this.plugin.settings, stampMs(at)), `#${day}`, "note");

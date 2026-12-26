@@ -12,7 +12,7 @@ const monthLong = new Intl.DateTimeFormat(undefined, { month: "long" });
 const MARK_WORD: Record<DayMark, string> = { done: "done", missed: "missed", open: "still open" };
 /** Hidden on a phone; the opened row says them in words. */
 const COLUMNS: readonly { label: string; wide: boolean }[] = [
-  { label: "Ritual", wide: false }, { label: "Due", wide: true }, { label: "Done", wide: false }, { label: "Missed", wide: false }, { label: "Consistency", wide: false }, { label: "Longest run", wide: true }, { label: "Time", wide: true },
+  { label: "Routine", wide: false }, { label: "Due", wide: true }, { label: "Done", wide: false }, { label: "Missed", wide: false }, { label: "Consistency", wide: false }, { label: "Longest run", wide: true }, { label: "Time", wide: true },
 ];
 
 interface YearState {
@@ -20,7 +20,7 @@ interface YearState {
   open: Set<string>;
 }
 
-/** Due, done, missed and consistency of every ritual in one year. The same table in Task Hub and in a note. */
+/** Due, done, missed and consistency of every routine in one year. The same table in Task Hub and in a note. */
 function renderYear(parent: HTMLElement, book: PracticeBook, state: YearState, redraw: () => void): void {
   const today = todayIso();
   const thisYear = Number(today.slice(0, 4));
@@ -30,16 +30,16 @@ function renderYear(parent: HTMLElement, book: PracticeBook, state: YearState, r
     redraw();
   };
 
-  const box = parent.createEl("section", { cls: "th-box is-done th-year", attr: { "aria-label": `Rituals in ${state.year}` } });
+  const box = parent.createEl("section", { cls: "th-box is-done th-year", attr: { "aria-label": `Routines in ${state.year}` } });
   const head = box.createDiv({ cls: "th-year-head" });
-  head.createEl("h3", { text: `Rituals in ${state.year}`, attr: { "aria-live": "polite" } });
+  head.createEl("h3", { text: `Routines in ${state.year}`, attr: { "aria-live": "polite" } });
   const back = button(head, "year-prev", { label: "Year before", icon: "chevron-left", iconOnly: true, onClick: go(-1) });
   back.disabled = state.year <= firstYear(book, today);
   const next = button(head, "year-next", { label: "Next year", icon: "chevron-right", iconOnly: true, onClick: go(1) });
   next.disabled = state.year >= thisYear;
 
   if (lines.length === 0) {
-    box.createEl("p", { cls: "th-empty", text: `No rituals in ${state.year}. Add one on Today, under Rituals, and tick it. This table fills itself.` });
+    box.createEl("p", { cls: "th-empty", text: `No routines in ${state.year}. Add one on Today, under Routines, and tick it. This table fills itself.` });
     return;
   }
 
@@ -47,7 +47,7 @@ function renderYear(parent: HTMLElement, book: PracticeBook, state: YearState, r
   const missed = lines.reduce((n, l) => n + l.missed, 0);
   const whole = percentOf(done, missed);
   const sum = box.createDiv({ cls: "th-counts th-year-sum" });
-  for (const [icon, n, word, cls] of [["list", String(lines.length), lines.length === 1 ? "ritual" : "rituals", "total"], ["check", String(done), "done", "done"], ["x", String(missed), "missed", "missed"], ["flame", whole === null ? "–" : `${whole}%`, "consistent", "total"]] as const) {
+  for (const [icon, n, word, cls] of [["list", String(lines.length), lines.length === 1 ? "routine" : "routines", "total"], ["check", String(done), "done", "done"], ["x", String(missed), "missed", "missed"], ["flame", whole === null ? "–" : `${whole}%`, "consistent", "total"]] as const) {
     const one = sum.createSpan({ cls: `th-stat is-${cls}` });
     setIcon(one.createSpan({ cls: "th-icon", attr: { "aria-hidden": "true" } }), icon);
     one.createEl("strong", { text: n });
@@ -144,7 +144,7 @@ export class YearBlock extends MarkdownRenderChild {
     this.update();
   }
 
-  /** Any edit in the vault lands here; most don't touch a ritual. */
+  /** Any edit in the vault lands here; most don't touch a routine. */
   private update(): void {
     if (this.plugin.index.state.status !== "ready") {
       if (this.shown === "") this.containerEl.setText("Loading…");

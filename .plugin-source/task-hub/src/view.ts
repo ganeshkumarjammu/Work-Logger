@@ -49,7 +49,7 @@ const TABS = [
 ] as const satisfies readonly { mode: Mode; label: string; icon: string; also: readonly Mode[] }[];
 
 const SCREEN_TITLE: Record<Mode, string> = {
-  today: "Today", calendar: "Calendar", plan: "Plan tomorrow", year: "Rituals this year", review: "Review old tasks", board: "Task board", projects: "Projects", project: "Project",
+  today: "Today", calendar: "Calendar", plan: "Plan tomorrow", year: "Routines this year", review: "Review old tasks", board: "Task board", projects: "Projects", project: "Project",
 };
 
 export class TaskHubView extends ItemView implements PaneHost {
@@ -385,7 +385,7 @@ export class TaskHubView extends ItemView implements PaneHost {
     }
     const name = run?.title ?? task?.title ?? "";
     const step = run ? run.what : task ? (activeStep(task.subtasks)?.name ?? "") : "";
-    const project = run?.practice != null ? "Ritual" : ((run ? run.project : task?.project) ?? "");
+    const project = run?.practice != null ? "Routine" : ((run ? run.project : task?.project) ?? "");
     const why = (run ? run.why : task?.why) ?? "";
     const running = run !== null && run.pausedAt === null;
 

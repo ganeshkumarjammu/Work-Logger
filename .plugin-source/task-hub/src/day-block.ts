@@ -69,7 +69,7 @@ export class DayBlock extends MarkdownRenderChild {
       open.addEventListener("click", (e: MouseEvent) => void this.plugin.app.workspace.openLinkText(note, this.path, Keymap.isModEvent(e)));
     }
     if (r.done) what.createSpan({ cls: "th-diary-done", text: "Done" });
-    if (r.ritual) what.createSpan({ cls: "th-diary-tag", text: "Ritual" });
+    if (r.ritual) what.createSpan({ cls: "th-diary-tag", text: "Routine" });
   }
 }
 

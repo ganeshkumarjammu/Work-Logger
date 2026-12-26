@@ -136,7 +136,7 @@ export class FocusBanner {
     const { plugin } = this;
     const paused = run.pausedAt !== null;
     const text = plugin.settings.bannerText;
-    const above = [run.practice !== null ? "Ritual" : run.project !== null && run.project !== run.title ? run.project : "", run.what ? run.title : ""].filter((s) => s !== "").join(" › ");
+    const above = [run.practice !== null ? "Routine" : run.project !== null && run.project !== run.title ? run.project : "", run.what ? run.title : ""].filter((s) => s !== "").join(" › ");
     const actions: BannerAction[] = [
       paused ? { key: "resume", label: "Resume", icon: "play", run: () => plugin.togglePause() } : { key: "pause", label: "Pause", icon: "pause", run: () => plugin.togglePause() },
       ...(run.practice === null ? [{ key: "step", label: "Step", icon: "list-tree", run: (at: HTMLElement) => openStepMenu(plugin, at) }] : []),

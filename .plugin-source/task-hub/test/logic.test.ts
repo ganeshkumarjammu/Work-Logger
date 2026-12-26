@@ -299,6 +299,15 @@ test("past midnight, both dates show; steps count for their task", () => {
   assert.deepEqual([focus({}), focus({ name: "Solve paper › Q1" }), focus({ name: "Solve paper 2" }), focus({ note: "Other" }), focus({ ritual: true })].map((s) => belongs(s, t)), [true, true, false, false, false]);
 });
 
+test("lines written when routines were called rituals still work", () => {
+  const old = "## Log\n- 06:30 ✓ Exercise _10 min_ (ritual)\n";
+  assert.equal(tickRitual(old, "## Log", "07:00", "Exercise", 45), "## Log\n- 06:30 ✓ Exercise _45 min_ (routine)\n");
+  assert.equal(linkRitualLine(old, "Exercise", "[[E|note]]").includes("(ritual) · [[E|note]]"), true);
+  const s = focus({ name: "Exercise", ritual: true, note: null });
+  assert.deepEqual(parseFocusLog(formatFocus(s).replace(" · routine", " · ritual")), [s]);
+  assert.equal(formatFocus(s).includes(" · routine"), true);
+});
+
 test("a weekly ritual is due from its day until done, and is one promise a week", () => {
   // 2026-12-20 and 27 are Sundays.
   const p: Practice = { name: "Finance check", kind: "Craft", minutes: 20, from: "2026-12-10", to: "9999-12-31", goal: 3, schedule: { kind: "week", days: [0] }, why: "Know where I stand" };
@@ -443,8 +452,8 @@ test("finished tasks and ticked rituals: one line, and it goes when undone", () 
   assert.equal(with1, `${day}- 15:10 ✓ [[Pay rent]] finished\n`);
   assert.equal(removeFinished(with1, "[[Pay rent]]"), day);
   const r1 = tickRitual(day, "## Log", "06:30", "Exercise", 10);
-  assert.equal(r1, "## Log\n- 06:30 ✓ Exercise _10 min_ (ritual)\n- 08:00-08:10 **A** _10 min_\n");
-  assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 45), r1.replace("10 min_ (ritual)", "45 min_ (ritual)"));
+  assert.equal(r1, "## Log\n- 06:30 ✓ Exercise _10 min_ (routine)\n- 08:00-08:10 **A** _10 min_\n");
+  assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 45), r1.replace("10 min_ (routine)", "45 min_ (routine)"));
   assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 0), day);
 });
 
@@ -509,9 +518,9 @@ test("ritual notes: a heading a day, newest first, and one link in the daily not
 
   const day = tickRitual("## Log\n", "## Log", "06:30", "Breathing", 10);
   const linked = linkRitualLine(day, "Breathing", "[[Breathing#2026-12-26|note]]");
-  assert.ok(linked.includes("_10 min_ (ritual) · [[Breathing#2026-12-26|note]]"));
+  assert.ok(linked.includes("_10 min_ (routine) · [[Breathing#2026-12-26|note]]"));
   assert.equal(linkRitualLine(linked, "Breathing", "[[x]]"), linked);
   assert.equal(linkRitualLine(day, "Breath", "[[x]]"), day);
-  assert.ok(tickRitual(linked, "## Log", "07:00", "Breathing", 45).includes("- 06:30 ✓ Breathing _45 min_ (ritual) · [[Breathing#2026-12-26|note]]"));
+  assert.ok(tickRitual(linked, "## Log", "07:00", "Breathing", 45).includes("- 06:30 ✓ Breathing _45 min_ (routine) · [[Breathing#2026-12-26|note]]"));
   assert.equal(tickRitual(linked, "## Log", "07:00", "Breathing", 0).includes("Breathing"), false);
 });

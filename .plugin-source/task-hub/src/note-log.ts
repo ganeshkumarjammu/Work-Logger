@@ -44,7 +44,7 @@ const lead = (e: Entry): string => (e.end === null ? "▶ " : minsOf(e) ? `${min
 
 /** "- 11:20-12:05 [[Goals]] › **Step 1** _45 min_" */
 export function dailyLine(e: Entry): string {
-  const tail = e.kind === "ritual" ? " (ritual)" : e.kind === "inline" && e.link ? ` (${e.link})` : "";
+  const tail = e.kind === "ritual" ? " (routine)" : e.kind === "inline" && e.link ? ` (${e.link})` : "";
   return `- ${dailySpan(e)} ${lead(e)}${dailyBody(e)} _${dailyTime(e)}_${tail}`;
 }
 
@@ -89,13 +89,14 @@ export function removeFinished(text: string, name: string): string {
   return line === undefined ? text : (replaceLine(text, line, null) ?? text);
 }
 
-/** "- 06:30 ✓ Exercise _10 min_ (ritual)": done, but not timed. */
-export const tickedLine = (clock: string, name: string, minutes: number): string => `- ${clock} ✓ ${name} _${duration(minutes)}_ (ritual)`;
+/** "- 06:30 ✓ Exercise _10 min_ (routine)": done, but not timed. */
+export const tickedLine = (clock: string, name: string, minutes: number): string => `- ${clock} ✓ ${name} _${duration(minutes)}_ (routine)`;
 
-/** A ritual's line may end with a link to what you wrote about it. */
-const RITUAL_END = /\(ritual\)( · .*)?\s*$/;
+/** A routine's line may end with a link to what you wrote about it. */
+/** "ritual" is what versions before 1.22 wrote. */
+const RITUAL_END = /\((?:ritual|routine)\)( · .*)?\s*$/;
 
-/** Adds that link to the ritual's last line of the day, once. No line yet: nothing changes. */
+/** Adds that link to the routine's last line of the day, once. No line yet: nothing changes. */
 export function linkRitualLine(text: string, name: string, link: string): string {
   const mine = text.split(/\r?\n/).filter((l) => /^- \d{2}:\d{2}/.test(l) && RITUAL_END.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`**${name}**`) || l.includes(`**${name} › `)));
   const last = mine[mine.length - 1];
@@ -135,7 +136,7 @@ export function withDayNote(text: string, heading: string, day: string, words: s
   return lines.join(eol);
 }
 
-/** One line per ritual a day: the old one goes, the new one comes. `minutes` 0 only removes it. */
+/** One line per routine a day: the old one goes, the new one comes. `minutes` 0 only removes it. */
 export function tickRitual(text: string, heading: string, clock: string, name: string, minutes: number): string {
   const old = text.split(/\r?\n/).find((l) => /^- \d{2}:\d{2} ✓ /.test(l) && l.includes(`✓ ${name} _`) && RITUAL_END.test(l));
   if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(old.slice(2, 7), name, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
