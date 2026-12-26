@@ -3,6 +3,7 @@ import { PluginSettingTab, Setting, type App } from "obsidian";
 import { BANNER_PLACES, PHONE_PLACES, PLACE_LABEL, PLACE_VERSION, computerPlace, parsePlace, type BannerPlace } from "../../shared/banner";
 import { isTime, normalizeTime } from "../../shared/clock";
 import { dailyPath, templateHeadings } from "../../shared/daily";
+import { colourSettings, parseBar, parseFrame, type Bar, type Frame } from "../../shared/frame";
 import { asHeading } from "../../shared/sections";
 import type { WorkOsVault } from "../../shared/work-os";
 import type TaskHubPlugin from "./main";
@@ -49,6 +50,10 @@ export interface TaskHubSettings {
   bannerComputer: BannerPlace;
   bannerPhone: BannerPlace;
   bannerText: BannerText;
+  /** The colour around every window. */
+  frame: Frame;
+  /** The colour of the running bar. */
+  bar: Bar;
   /** Which defaults the saved place was chosen under. See computerPlace. */
   bannerVersion: number;
   /** Ask "What can distract me?" before each focus. */
@@ -130,6 +135,8 @@ export const DEFAULT_SETTINGS: TaskHubSettings = {
   bannerComputer: "top",
   bannerPhone: "top",
   bannerText: "full",
+  frame: "sage",
+  bar: "honey",
   bannerVersion: PLACE_VERSION,
   askDistraction: true,
   oneClock: true,
@@ -261,6 +268,8 @@ export function parseSettings(raw: unknown): TaskHubSettings {
     // Turned the old phone pill off? Then the banner stays off there too.
     bannerPhone: parsePlace(r["bannerPhone"], r["showMobilePill"] === false ? "off" : d.bannerPhone),
     bannerText: BANNER_TEXTS.find((x) => x === r["bannerText"]) ?? d.bannerText,
+    frame: parseFrame(r["frame"]),
+    bar: parseBar(r["bar"]),
     askDistraction: bool(r["askDistraction"], d.askDistraction),
     oneClock: bool(r["oneClock"], d.oneClock),
     dayEnd: isTime(str(r["dayEnd"], "")) ? str(r["dayEnd"], "") : d.dayEnd,
@@ -373,6 +382,9 @@ export class TaskHubSettingTab extends PluginSettingTab {
     const total = s.focusedCheckIns + s.driftedCheckIns;
     new Setting(focus).setName("Your focus record")
       .setDesc(`${s.focusPoints} points · best streak ${s.bestStreak} · focused ${s.focusedCheckIns} of ${total} check-ins${total > 0 ? ` (${Math.round((s.focusedCheckIns / total) * 100)}%)` : ""}`);
+
+    const look = this.group("Colours", "The running bar and the windows, here and in Day Logger");
+    colourSettings(look, s, (patch) => void save(patch));
 
     // ---------- 2. Banner ----------
     const banner = this.group("Running task on screen", "The running bar, the status bar and the phone's top bar");

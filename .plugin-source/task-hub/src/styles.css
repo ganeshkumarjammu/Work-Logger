@@ -272,8 +272,11 @@
   max-width: 860px; box-sizing: border-box; margin: 0 auto var(--th-space-2); padding: 2px var(--th-space-2) 2px var(--th-space-3); border: 1.5px solid color-mix(in srgb, var(--th-tint) 55%, var(--background-primary)); border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--th-tint) 13%, var(--background-primary));
 }
-.th-now.is-focusing { --th-tint: var(--th-done); }
-.th-now.is-paused { --th-tint: var(--th-now); }
+/* The timer is on: bright, a little taller, and the first thing you see. */
+.th-now.is-focusing, .th-now.is-paused { padding-block: 5px; border: 2px solid var(--th-tint); background: color-mix(in srgb, var(--th-tint) var(--vk-bar-fill), var(--background-primary)); color: var(--vk-bar-ink); }
+.th-now.is-focusing { --th-tint: var(--vk-bar, #e8a317); }
+.th-now.is-paused { --th-tint: #8a8a93; }
+.th-root .th-now:is(.is-focusing, .is-paused) :is(.th-now-icon, .th-now-kicker, .th-now-line, .th-now-next, .th-now-title, .th-now-clock) { color: inherit; }
 .th-now p { margin: 0; }
 .th-now-icon { flex: none; color: var(--th-tint); }
 /* Everything on one line: project › task, the step, why. What doesn't fit shows when you hover. */
@@ -464,9 +467,10 @@ input.task-list-item-checkbox[data-task="/"] { --checkbox-color: var(--color-blu
 .th-nowbar-icon svg { width: 14px; height: 14px; }
 .th-nowbar.is-idle { color: var(--text-faint); }
 .th-nowbar.is-idle .th-nowbar-icon { color: inherit; }
-.th-nowbar.is-focusing .th-nowbar-icon { color: var(--color-green); }
+.th-nowbar.is-focusing .th-nowbar-icon { width: 9px; height: 9px; border-radius: 50%; background: var(--vk-bar, #e8a317); }
+.th-nowbar.is-focusing .th-nowbar-icon svg { display: none; }
 .th-nowbar-text { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-semibold); }
-.th-nowbar-clock { font-variant-numeric: tabular-nums; color: var(--color-green); }
+.th-nowbar-clock { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); }
 .th-nowbar-more { color: var(--text-muted); }
 
 /* ---------- focus modals ---------- */

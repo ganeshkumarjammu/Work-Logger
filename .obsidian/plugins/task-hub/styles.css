@@ -1,8 +1,8 @@
 /* ===== Shared by Task Hub and Day Logger: time box, choices, running banner ===== */
 /* The same curve as the board's boxes. A phone keeps Obsidian's own sheet. */
 body:not(.is-phone) .modal:has(.vk-form, .th-quick, .th-checkin) { border-radius: 18px; }
-/* A window stands apart from the page: its own sage tint, the same in every theme and an edge. The questions sit in boxes on it. */
-body .modal:has(.vk-box), body .prompt.vk-prompt { --vk-edge: color-mix(in srgb, var(--text-normal) 24%, var(--background-primary)); --vk-frame: #558560; border: 2px solid color-mix(in srgb, var(--vk-frame) 72%, var(--background-primary)); background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.38); }
+/* A window stands apart from the page: its own tint and an edge. The questions sit in boxes on it. */
+body .modal:has(.vk-box), body .prompt.vk-prompt { --vk-edge: color-mix(in srgb, var(--text-normal) 24%, var(--background-primary)); --vk-frame: var(--vk-hue, #558560); border: 2px solid color-mix(in srgb, var(--vk-frame) 72%, var(--background-primary)); background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.38); }
 body .prompt.vk-prompt { background: var(--background-primary); }
 /* The page behind stays readable. A click on it still closes the window. */
 .modal-container:has(.vk-box, .vk-prompt) > .modal-bg { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
@@ -69,11 +69,11 @@ body .prompt.vk-prompt { background: var(--background-primary); }
 .vk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--size-4-2); }
 
 .vk-banner {
-  --vk-running: var(--color-green);
+  --vk-running: var(--vk-bar, #e8a317);
   display: flex; align-items: center; gap: var(--size-4-3); box-sizing: border-box; min-height: 44px; padding: 4px var(--size-4-4);
-  background: color-mix(in srgb, var(--vk-running) 20%, var(--background-primary)); color: var(--text-normal); font-size: var(--font-ui-small);
+  background: color-mix(in srgb, var(--vk-running) var(--vk-bar-fill), var(--background-primary)); color: var(--vk-bar-ink); font-size: var(--font-ui-small);
 }
-.vk-banner.is-paused { --vk-running: var(--color-orange); }
+.vk-banner.is-paused { --vk-running: #8a8a93; }
 /* Obsidian gives everything straight inside the main area `width: 0` and lets it grow. The strip doesn't grow, so it says its own width. */
 .workspace-split.mod-root > .vk-banner { position: absolute; left: 0; right: 0; z-index: 1; flex: none; width: auto; height: 44px; }
 .workspace-split > .vk-banner.is-bottom { border-top: 2px solid var(--vk-running); }
@@ -82,16 +82,16 @@ body .prompt.vk-prompt { background: var(--background-primary); }
 /* The status bar sits bottom right. Stay clear of it. */
 .workspace-split > .vk-banner.is-bottom { bottom: 28px; }
 .workspace-split.vk-banner-bottom { padding-bottom: 72px; }
-.vk-banner-icon { display: inline-flex; flex: none; color: var(--vk-running); }
+.vk-banner-icon { display: inline-flex; flex: none; color: inherit; }
 .vk-banner-icon svg, .vk-banner-actions svg { width: 16px; height: 16px; }
 .vk-banner button.vk-banner-words { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; flex: 0 1 auto; min-width: 0; height: auto; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; text-align: start; line-height: 1.25; cursor: pointer; }
 .vk-banner-context, .vk-banner-main { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vk-banner-context { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vk-banner-context { color: inherit; font-size: var(--font-ui-smaller); }
 .vk-banner-main { font-weight: var(--font-semibold); }
 .vk-banner button.vk-banner-words:hover .vk-banner-main { text-decoration: underline; }
 .vk-banner-clock { flex: none; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
-.vk-banner button.vk-banner-times { flex: none; height: auto; min-height: 32px; padding: 0; background: none; border: 0; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; cursor: pointer; }
-.vk-banner button.vk-banner-times:hover { color: var(--text-normal); text-decoration: underline; }
+.vk-banner button.vk-banner-times { flex: none; height: auto; min-height: 32px; padding: 0; background: none; border: 0; box-shadow: none; color: inherit; font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; cursor: pointer; }
+.vk-banner button.vk-banner-times:hover { color: inherit; text-decoration: underline; }
 .vk-banner-actions { display: flex; flex: none; gap: var(--size-4-1); margin-left: auto; }
 .vk-banner-actions button { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 32px; padding: 0 var(--size-4-2); border: 0; box-shadow: none; background: transparent; color: var(--text-normal); font-size: var(--font-ui-small); cursor: pointer; }
 .workspace-split > .vk-banner .vk-banner-actions button { border: 1px solid color-mix(in srgb, var(--vk-running) 55%, var(--background-primary)); border-radius: var(--radius-m); background: var(--background-primary); }
@@ -111,7 +111,7 @@ body > .vk-banner .vk-banner-actions button { min-width: 44px; min-height: 44px;
 /* At the top of the open note, below its tabs: a line of its own, so it covers nothing. */
 .vk-banner.is-note {
   flex: none; align-self: center; width: calc(100% - 2 * var(--size-4-4)); max-width: 860px; min-height: 0; margin: var(--size-4-1) auto; padding: 2px var(--size-4-2) 2px var(--size-4-3); gap: var(--size-4-2);
-  border: 1.5px solid var(--vk-running); border-radius: var(--radius-l);
+  border: 2px solid var(--vk-running); border-radius: var(--radius-l);
 }
 /* One line: project › task, the step, why. */
 .vk-banner.is-note button.vk-banner-words { flex: 1 1 0; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: var(--size-4-2); }
@@ -126,7 +126,7 @@ body > .vk-banner .vk-banner-actions button { min-width: 44px; min-height: 44px;
 .vk-banner.is-narrow button.vk-banner-words > .vk-banner-main { max-width: 100%; }
 /* Shrunk to its clock: goes where you drag it. */
 body > .vk-banner.is-small { right: auto; width: max-content; min-height: 0; padding: 0; border: 1.5px solid var(--vk-running); border-radius: 22px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
-.vk-banner button.vk-banner-dot { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: none; box-shadow: none; color: var(--text-normal); cursor: grab; touch-action: none; user-select: none; }
+.vk-banner button.vk-banner-dot { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: none; box-shadow: none; color: inherit; cursor: grab; touch-action: none; user-select: none; }
 .is-mobile .vk-banner button.vk-banner-dot { height: 44px; }
 .vk-banner button.vk-banner-dot:active { cursor: grabbing; }
 /* A phone has room for Pause, Stop and this. The rest is in the note's top bar. */
@@ -135,18 +135,18 @@ body.is-phone > .vk-banner button.vk-banner-small { width: 44px; height: 44px; }
 /* The floating bar: small, rounded, bottom centre. Tabs and notes keep all their room. */
 body > .vk-banner.is-pill {
   top: auto; left: 50%; right: auto; bottom: 40px; box-sizing: border-box; width: max-content; max-width: min(92vw, 680px); min-height: 48px; padding: 6px 8px 6px 16px; transform: translateX(-50%);
-  border: 1.5px solid var(--vk-running); border-radius: 26px; background: var(--background-primary); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
+  border: 1.5px solid var(--vk-running); border-radius: 26px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
 }
 body > .vk-banner.is-pill .vk-banner-icon { width: 9px; height: 9px; border-radius: 50%; background: var(--vk-running); animation: vk-pulse 2s ease-in-out infinite; }
 body > .vk-banner.is-pill .vk-banner-icon svg { display: none; }
 body > .vk-banner.is-pill.is-paused .vk-banner-icon { animation: none; }
 @keyframes vk-pulse { 50% { opacity: 0.3; } }
 body > .vk-banner.is-pill button.vk-banner-words { min-height: 0; }
-.vk-banner-note { max-width: 100%; overflow: hidden; color: var(--text-muted); font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
+.vk-banner-note { max-width: 100%; overflow: hidden; color: inherit; font-size: var(--font-ui-smaller); text-overflow: ellipsis; white-space: nowrap; }
 body > .vk-banner.is-pill button.vk-banner-times { display: block; }
 body > .vk-banner.is-pill .vk-banner-clock:empty { display: none; }
 body > .vk-banner.is-pill .vk-banner-actions button { min-width: 34px; min-height: 34px; border-radius: 17px; background: color-mix(in srgb, var(--vk-running) 16%, var(--background-primary)); }
-.vk-banner button.vk-banner-small { flex: none; width: 28px; height: 28px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: var(--text-muted); cursor: pointer; }
+.vk-banner button.vk-banner-small { flex: none; width: 28px; height: 28px; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; color: inherit; cursor: pointer; }
 .vk-banner button.vk-banner-small:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .vk-banner-small svg { width: 14px; height: 14px; }
 /* Two at once stack. */
@@ -167,17 +167,43 @@ body.is-phone:has(.modal-container) > .vk-banner { visibility: hidden; }
 @media (max-width: 700px) { .workspace-split > .vk-banner .vk-banner-times { display: none; } }
 @media (prefers-reduced-motion: reduce) { .vk-more summary::before { transition: none; } }
 
-/* Dark mode: a tint of sage over a dark theme turns muddy, so these windows bring their own greens, text and buttons. */
+/* The running bar: bright, with ink dark or light enough to read on it. */
+body { --vk-bar-fill: 48%; --vk-bar-ink: color-mix(in srgb, var(--text-normal) 45%, #14141c); }
+body.theme-dark { --vk-bar-fill: 40%; --vk-bar-ink: #fbfaf5; }
+[data-vk-bar] { --vk-bar: #e8a317; }
+[data-vk-bar="coral"] { --vk-bar: #ec6a45; }
+[data-vk-bar="pink"] { --vk-bar: #e0609a; }
+[data-vk-bar="blue"] { --vk-bar: #3f8fe0; }
+[data-vk-bar="green"] { --vk-bar: #36a55f; }
+[data-vk-bar="theme"] { --vk-bar: var(--interactive-accent); }
+.vk-swatch[data-vk-bar] { --vk-hue: var(--vk-bar); }
+
+/* The frame's colour is a setting. --vk-hue colours it; --vk-light is its pale twin for dark mode. */
+[data-vk-frame] { --vk-hue: #558560; --vk-light: #8fc29c; }
+[data-vk-frame="honey"] { --vk-hue: #d9962f; --vk-light: #e9c07a; }
+[data-vk-frame="rose"] { --vk-hue: #b4566f; --vk-light: #e6a6b7; }
+[data-vk-frame="navy"] { --vk-hue: #3a5a96; --vk-light: #a3bcea; }
+[data-vk-frame="clay"] { --vk-hue: #b06038; --vk-light: #e6ab8b; }
+[data-vk-frame="grey"] { --vk-hue: #74747e; --vk-light: #c6c6ce; }
+[data-vk-frame="theme"] { --vk-hue: var(--interactive-accent); --vk-light: color-mix(in srgb, var(--interactive-accent) 60%, #fff); }
+.vk-swatch { flex: none; width: 14px; height: 14px; margin-right: 6px; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 50%; background: var(--vk-hue); }
+.vk-swatches { flex-wrap: wrap; }
+.vk-swatches .setting-item-control { flex: 1 1 100%; justify-content: flex-start; margin-top: var(--size-4-2); }
+.vk-swatches legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Dark mode: a light tint over a dark theme turns muddy, so these windows bring their own shades, text and buttons, all made from the one colour. */
 body.theme-dark :is(.modal:has(.vk-box), .prompt.vk-prompt) {
-  --vk-edge: #4d6a57;
-  --interactive-accent: #8fc29c; --interactive-accent-hover: #a3d1af; --text-on-accent: #14201a; --text-accent: #9fd0ac; --text-accent-hover: #b9e0c3;
-  --text-normal: #e6ece5; --text-muted: #afbdb2; --text-faint: #93a398;
-  --background-primary: #27372e; --background-modifier-form-field: #1f2d26; --background-modifier-hover: #32463a; --background-modifier-border: #3b5344; --background-modifier-border-focus: #8fc29c;
-  --interactive-normal: #1f2d26; --interactive-hover: #32463a;
-  border-color: #6f9f7c; background: #1d2a23; color: var(--text-normal);
+  --vk-base: #0d1012; --vk-pale: var(--vk-light, #8fc29c);
+  --vk-box: color-mix(in srgb, var(--vk-frame) 36%, var(--vk-base)); --vk-field: color-mix(in srgb, var(--vk-frame) 23%, var(--vk-base));
+  --vk-edge: color-mix(in srgb, var(--vk-frame) 72%, var(--vk-base));
+  --interactive-accent: var(--vk-pale); --interactive-accent-hover: color-mix(in srgb, var(--vk-pale) 82%, #fff); --text-on-accent: #14191a; --text-accent: var(--vk-pale); --text-accent-hover: color-mix(in srgb, var(--vk-pale) 70%, #fff);
+  --text-normal: color-mix(in srgb, var(--vk-pale) 12%, #f1f1ef); --text-muted: color-mix(in srgb, var(--vk-pale) 25%, #bcbcbc); --text-faint: color-mix(in srgb, var(--vk-pale) 25%, #9c9c9c);
+  --background-primary: var(--vk-box); --background-modifier-form-field: var(--vk-field); --background-modifier-hover: color-mix(in srgb, var(--vk-frame) 48%, var(--vk-base)); --background-modifier-border: color-mix(in srgb, var(--vk-frame) 55%, var(--vk-base)); --background-modifier-border-focus: var(--vk-pale);
+  --interactive-normal: var(--vk-field); --interactive-hover: color-mix(in srgb, var(--vk-frame) 48%, var(--vk-base));
+  border-color: color-mix(in srgb, var(--vk-pale) 72%, var(--vk-base)); background: color-mix(in srgb, var(--vk-frame) 21%, var(--vk-base)); color: var(--text-normal);
 }
-body.theme-dark .modal .vk-box { border-color: #3b5344; }
-body.theme-dark .modal:has(.vk-box) :is(input:not([type="checkbox"], [type="radio"]), textarea, select, .vk-choices-row label:not(:has(input:checked))) { background-color: #1f2d26; color: var(--text-normal); }
+body.theme-dark .modal .vk-box { border-color: color-mix(in srgb, var(--vk-frame) 55%, var(--vk-base)); }
+body.theme-dark .modal:has(.vk-box) :is(input:not([type="checkbox"], [type="radio"]), textarea, select, .vk-choices-row label:not(:has(input:checked))) { background-color: var(--vk-field); color: var(--text-normal); }
 body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 
 /*
@@ -454,8 +480,11 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
   max-width: 860px; box-sizing: border-box; margin: 0 auto var(--th-space-2); padding: 2px var(--th-space-2) 2px var(--th-space-3); border: 1.5px solid color-mix(in srgb, var(--th-tint) 55%, var(--background-primary)); border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--th-tint) 13%, var(--background-primary));
 }
-.th-now.is-focusing { --th-tint: var(--th-done); }
-.th-now.is-paused { --th-tint: var(--th-now); }
+/* The timer is on: bright, a little taller, and the first thing you see. */
+.th-now.is-focusing, .th-now.is-paused { padding-block: 5px; border: 2px solid var(--th-tint); background: color-mix(in srgb, var(--th-tint) var(--vk-bar-fill), var(--background-primary)); color: var(--vk-bar-ink); }
+.th-now.is-focusing { --th-tint: var(--vk-bar, #e8a317); }
+.th-now.is-paused { --th-tint: #8a8a93; }
+.th-root .th-now:is(.is-focusing, .is-paused) :is(.th-now-icon, .th-now-kicker, .th-now-line, .th-now-next, .th-now-title, .th-now-clock) { color: inherit; }
 .th-now p { margin: 0; }
 .th-now-icon { flex: none; color: var(--th-tint); }
 /* Everything on one line: project › task, the step, why. What doesn't fit shows when you hover. */
@@ -646,9 +675,10 @@ input.task-list-item-checkbox[data-task="/"] { --checkbox-color: var(--color-blu
 .th-nowbar-icon svg { width: 14px; height: 14px; }
 .th-nowbar.is-idle { color: var(--text-faint); }
 .th-nowbar.is-idle .th-nowbar-icon { color: inherit; }
-.th-nowbar.is-focusing .th-nowbar-icon { color: var(--color-green); }
+.th-nowbar.is-focusing .th-nowbar-icon { width: 9px; height: 9px; border-radius: 50%; background: var(--vk-bar, #e8a317); }
+.th-nowbar.is-focusing .th-nowbar-icon svg { display: none; }
 .th-nowbar-text { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-semibold); }
-.th-nowbar-clock { font-variant-numeric: tabular-nums; color: var(--color-green); }
+.th-nowbar-clock { font-variant-numeric: tabular-nums; font-weight: var(--font-semibold); }
 .th-nowbar-more { color: var(--text-muted); }
 
 /* ---------- focus modals ---------- */

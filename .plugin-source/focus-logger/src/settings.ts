@@ -2,6 +2,7 @@ import { MarkdownRenderer, PluginSettingTab, Setting, type App } from "obsidian"
 import { taskHub } from "../../shared/api";
 import { BANNER_PLACES, PHONE_PLACES, PLACE_LABEL } from "../../shared/banner";
 import { dailyPath, templateHeadings } from "../../shared/daily";
+import { colourSettings } from "../../shared/frame";
 import { asHeading } from "../../shared/sections";
 import { DEFAULTS, KINDS, KIND_INFO, PART_STYLES, cleanTag, isStyle, parseSaveTo, type Kind, type Place, type Settings } from "./data";
 import { formatLine, noteLine } from "./lines";
@@ -69,6 +70,10 @@ export class DayLoggerSettings extends PluginSettingTab {
     text(look, "Your own format", "For activities. Uses {time}, {text}, {duration} and {task}. Leave empty to use the three styles above.", s.customFormat, "{time} **{text}** _{duration}_ ({task})", (v) => ({ customFormat: v }));
 
     toggle(look, "Also write minutes as [mins:: 45]", "After the time, on activities with a length, so Work OS Logger or a Dataview table can add them up.", s.minsField, (v) => ({ minsField: v }));
+
+    const colours = this.group("Colours", "The running bar and the windows");
+    if (taskHub(app)?.colours) new Setting(colours).setName("Running bar and windows").setDesc("Chosen in Task Hub's settings, under Colours, so both plugins look the same.");
+    else colourSettings(colours, s, (patch) => void save(patch));
 
     // ---------- 3. timer ----------
     const timer = this.group("Timer", "Reminders, and where the running timer shows");

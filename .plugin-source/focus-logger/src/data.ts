@@ -1,3 +1,4 @@
+import { parseBar, parseFrame, type Bar, type Frame } from "../../shared/frame";
 import { PLACE_VERSION, computerPlace, parsePlace, type BannerPlace } from "../../shared/banner";
 import { isObj, type DailySettings } from "../../shared/daily";
 
@@ -47,6 +48,9 @@ export interface Settings extends DailySettings {
   bannerVersion: number;
   /** Usual minutes until "Still doing this?". 0 = never. */
   remind: number;
+  /** The colours of the windows and the running bar, when Task Hub isn't there to say. */
+  frame: Frame;
+  bar: Bar;
   // Together with Task Hub.
   oneClock: boolean;
   offerTasks: boolean;
@@ -73,6 +77,8 @@ export const DEFAULTS: Settings = {
   bannerPhone: "top",
   bannerVersion: PLACE_VERSION,
   remind: 45,
+  frame: "sage",
+  bar: "honey",
   oneClock: true,
   offerTasks: true,
   offerAddTask: true,
@@ -160,6 +166,8 @@ function parseSettings(raw: unknown): Settings {
     // The old floating timer was switched off? Then the banner stays off there too.
     bannerPhone: parsePlace(r["bannerPhone"], r["mobileTimer"] === false ? "off" : d.bannerPhone),
     remind: int(r["remind"], d.remind, 480),
+    frame: parseFrame(r["frame"]),
+    bar: parseBar(r["bar"]),
     oneClock: bool(r["oneClock"], d.oneClock),
     offerTasks: bool(r["offerTasks"], d.offerTasks),
     offerAddTask: bool(r["offerAddTask"], d.offerAddTask),

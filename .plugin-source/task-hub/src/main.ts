@@ -1,3 +1,4 @@
+import { ColourKeeper } from "../../shared/frame";
 import { CalendarTasks } from "./calendar";
 import { Notice, Plugin, TFile, TFolder, debounce, type PaneType } from "obsidian";
 import { dayLogger, type HubTask, type TaskHubApi, type TimeSpent } from "../../shared/api";
@@ -60,9 +61,11 @@ export default class TaskHubPlugin extends Plugin {
     openTasks: () => this.openTasks().map((t): HubTask => ({ title: t.title, path: t.path, from: t.project ?? t.sourceName, own: t.kind === "note" })),
     addTask: (text) => this.writer.addTask(text, "none"),
     inbox: () => this.settings.inboxFile,
+    colours: () => ({ frame: this.settings.frame, bar: this.settings.bar }),
     addTime: (t) => this.addTime(t),
   };
   private phoneHeader!: PhoneHeader;
+  private colours!: ColourKeeper;
   private resolvedOnce = false;
   private readonly rebuildSoon = debounce(() => void this.index.rebuild(), 600, true);
 
@@ -119,6 +122,8 @@ export default class TaskHubPlugin extends Plugin {
     } });
     new NowBar(this);
     new CalendarTasks(this);
+    this.colours = new ColourKeeper(this, () => this.settings);
+    this.colours.show();
     this.banner = new FocusBanner(this);
     this.phoneHeader = new PhoneHeader(this);
     const focusRibbon = this.addRibbonIcon(FOCUS_ICON, "Focus", () => this.toggleFocus(focusRibbon));
@@ -223,6 +228,7 @@ export default class TaskHubPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.phoneHeader.sync();
+    this.colours.show();
     this.banner.render();
     this.rebuildSoon();
   }

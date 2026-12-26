@@ -1,4 +1,5 @@
 import type { App } from "obsidian";
+import type { Colours } from "./frame";
 import { isObj, otherPlugin } from "./daily";
 
 /** What Task Hub and Day Logger may ask of each other. Both live in the same app: nothing leaves the vault. */
@@ -41,6 +42,8 @@ export interface TaskHubApi extends Clock {
   addTask(text: string): Promise<void>;
   /** The note new tasks go into. Older versions don't say. */
   inbox?: () => string;
+  /** One choice of colours for both plugins. Older versions don't say. */
+  colours?: () => Colours;
   /** Adds the time to the task's total. Resolves to false when it isn't a task in Task Hub. */
   addTime(t: TimeSpent): Promise<boolean>;
 }

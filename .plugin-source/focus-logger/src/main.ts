@@ -3,6 +3,7 @@ import { taskHub, type DayLoggerApi } from "../../shared/api";
 import { Banner, type BannerPlace } from "../../shared/banner";
 import { clockOf, duration, ticking } from "../../shared/clock";
 import { getDailyNote } from "../../shared/daily";
+import { ColourKeeper } from "../../shared/frame";
 import { OneClock } from "../../shared/one-clock";
 import { WorkOsClock, whenWorkOsStarts, workOsVault } from "../../shared/work-os";
 import { insertUnderHeading, type LogOrder } from "../../shared/sections";
@@ -24,6 +25,7 @@ const minutes = (from: Date, to: Date): number => Math.max(0, Math.round((to.get
 export default class DayLoggerPlugin extends Plugin {
   private data: Data = parseData(null);
   private banner!: Banner;
+  private colours!: ColourKeeper;
   private ribbon!: HTMLElement;
   private status!: HTMLElement;
   private readonly header = new Map<ItemView, { timer: HTMLElement; log: HTMLElement }>();
@@ -90,7 +92,9 @@ export default class DayLoggerPlugin extends Plugin {
     this.banner = new Banner(this.app, "Timer running");
     this.register(() => this.banner.remove());
     this.registerInterval(window.setInterval(() => this.tick(), 1000));
+    this.colours = new ColourKeeper(this, () => (taskHub(this.app)?.colours ? null : this.settings));
     this.app.workspace.onLayoutReady(() => {
+      this.colours.show();
       const wos = saved === null || saved === undefined ? workOsVault(this.app) : null;
       // A Work OS vault: the same heading and minutes, so its totals count these lines too.
       if (wos) void this.change({ dailyHeading: wos.logHeading, taskHeading: wos.logHeading, timeStyle: "plain", minsField: true });
@@ -127,6 +131,7 @@ export default class DayLoggerPlugin extends Plugin {
   async change(patch: Partial<Settings>): Promise<void> {
     this.data = { ...this.data, settings: { ...this.settings, ...patch } };
     await this.persist();
+    this.colours.show();
     this.paint();
   }
 
