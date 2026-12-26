@@ -1,12 +1,12 @@
 /* ===== Shared by Task Hub and Day Logger: time box, choices, running banner ===== */
 /* The same curve as the board's boxes. A phone keeps Obsidian's own sheet. */
 body:not(.is-phone) .modal:has(.vk-form, .th-quick, .th-checkin) { border-radius: 18px; }
-/* A window stands apart from the page: its own warm tint, the same in every theme, an edge, and a darker page behind it. The questions sit in boxes on it. */
-body .modal:has(.vk-box), body .prompt.vk-prompt { --vk-edge: color-mix(in srgb, var(--text-normal) 24%, var(--background-primary)); --vk-honey: #d9962f; border: 2px solid color-mix(in srgb, var(--vk-honey) 72%, var(--background-primary)); background: color-mix(in srgb, var(--vk-honey) 24%, var(--background-primary)); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.38); }
+/* A window stands apart from the page: its own sage tint, the same in every theme, an edge, and a darker page behind it. The questions sit in boxes on it. */
+body .modal:has(.vk-box), body .prompt.vk-prompt { --vk-edge: color-mix(in srgb, var(--text-normal) 24%, var(--background-primary)); --vk-frame: #558560; border: 2px solid color-mix(in srgb, var(--vk-frame) 72%, var(--background-primary)); background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.38); }
 body .prompt.vk-prompt { background: var(--background-primary); }
 .modal-container:has(.vk-box, .vk-prompt) > .modal-bg { background-color: rgba(0, 0, 0, 0.6); }
 .modal:has(.vk-box) .modal-title { font-weight: var(--font-bold); }
-.vk-box { display: flex; flex-direction: column; gap: var(--size-4-3); min-width: 0; padding: var(--size-4-3); border: 1px solid color-mix(in srgb, var(--vk-honey, var(--interactive-accent)) 34%, var(--background-primary)); border-radius: var(--radius-l); background: var(--background-primary); }
+.vk-box { display: flex; flex-direction: column; gap: var(--size-4-3); min-width: 0; padding: var(--size-4-3); border: 1px solid color-mix(in srgb, var(--vk-frame, var(--interactive-accent)) 34%, var(--background-primary)); border-radius: var(--radius-l); background: var(--background-primary); }
 .vk-box p, .vk-box h4 { margin: 0; }
 .modal .vk-box.th-pick { flex-direction: row; align-items: center; }
 .modal .vk-box.th-quick-pair { display: grid; }

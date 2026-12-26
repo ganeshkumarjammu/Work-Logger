@@ -26,9 +26,13 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.24.2
+
+- **Adding a routine:** pick how long with one tap (5m, 10m, 15m, 30m, 45m, 1h), or *Other…* for your own.
+
 ## What's new in 1.24.1
 
-- **Windows have a warm honey frame** in every theme, so they stand apart from the page and the buttons stand out.
+- **Windows have a sage green frame** in every theme, so they stand apart from the page and the buttons stand out.
 
 ## What's new in 1.24.0
 

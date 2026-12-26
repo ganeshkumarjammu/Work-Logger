@@ -48,15 +48,19 @@ export interface StartAnswers {
 }
 
 /** 5, 10, 25, 45 minutes, an hour, no limit, or your own. */
-function reminder(parent: HTMLElement, app: App, now: number, onSet: (minutes: number) => void): void {
+const reminder = (parent: HTMLElement, app: App, now: number, onSet: (minutes: number) => void): void =>
+  minuteChoices(parent, app, { label: "Remind me every", usual: [5, 10, 25, 45, 60], none: "No limit", max: 480 }, now, onSet);
+
+/** One tap for the usual lengths, "Other…" for the rest. */
+export function minuteChoices(parent: HTMLElement, app: App, o: { label: string; usual: readonly number[]; none?: string; max: number }, now: number, onSet: (minutes: number) => void): void {
+  const { usual } = o;
   const box = parent.createDiv();
-  const usual = [5, 10, 25, 45, 60];
   const draw = (value: number): void => {
     box.empty();
     const list = value > 0 && !usual.includes(value) ? [...usual, value].sort((a, b) => a - b) : usual;
     choices(box, {
-      label: "Remind me every",
-      options: [...list.map((m) => ({ value: String(m), label: formatEst(m) })), { value: "0", label: "No limit" }, { value: "other", label: "Other…" }],
+      label: o.label,
+      options: [...list.map((m) => ({ value: String(m), label: formatEst(m) })), ...(o.none ? [{ value: "0", label: o.none }] : []), { value: "other", label: "Other…" }],
       value: String(value),
       onChange: (v) => {
         if (v !== "other") {
@@ -64,7 +68,7 @@ function reminder(parent: HTMLElement, app: App, now: number, onSet: (minutes: n
           return;
         }
         draw(value);
-        new OtherTimeModal({ app, question: "Remind me every", max: 480, onSet: (m) => {
+        new OtherTimeModal({ app, question: o.label, max: o.max, onSet: (m) => {
           onSet(m);
           draw(m);
         } }).open();

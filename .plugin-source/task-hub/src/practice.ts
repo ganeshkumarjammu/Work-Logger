@@ -2,6 +2,7 @@ import { Modal, TFile, normalizePath, type App } from "obsidian";
 import { cheer, tickPlace } from "./celebrate";
 import { shortDate } from "./diary";
 import { addDays, daysBetween } from "./insight";
+import { minuteChoices } from "./focus-modals";
 import { cleanFieldText, type Undo } from "./model";
 import { formatEst } from "./parse";
 import {
@@ -200,17 +201,9 @@ class NewPracticeModal extends Modal {
     for (const n of new Set(this.known)) known.createEl("option", { value: n });
     box = form.createDiv({ cls: "vk-box" });
     let minutes = 15;
-    const minsField = box.createDiv({ cls: "th-quick-field" });
-    minsField.createSpan({ text: "Goal each time (small enough for a bad day)", attr: { "aria-hidden": "true" } });
-    const minsAt = minsField.createDiv();
-    const showMinutes = (): void => {
-      minsAt.empty();
-      timeSelect(minsAt, { app: this.app, fk: "new-prac-min", question: "How long each time?", placeholder: "How long?", minutes, max: 1439, onSet: (m) => {
-        minutes = m;
-        showMinutes();
-      } });
-    };
-    showMinutes();
+    minuteChoices(box.createDiv({ cls: "vk-form" }), this.app, { label: "How long each time? (small enough for a bad day)", usual: [5, 10, 15, 30, 45, 60], max: 1439 }, minutes, (m) => {
+      minutes = m;
+    });
     const often = wrap("How often?").createEl("select");
     for (const [value, text] of [["daily", "Every day"], ["week", "On some days of the week"], ["month", "Once a month"]] as const) often.createEl("option", { value, text });
     const weekField = box.createEl("fieldset", { cls: "th-weekdays th-hidden", attr: { "aria-describedby": "th-prac-err" } });
