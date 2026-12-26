@@ -6,6 +6,7 @@ import type TaskHubPlugin from "./main";
 import { STATUSES, activeStep, cleanFieldText, openSteps, type Task } from "./model";
 import { LATE_MS, runLabel, type FocusRun } from "./focus";
 import { formatEst } from "./parse";
+import type { Practice } from "./practice-log";
 import { noteField } from "./ritual-note";
 import { OtherTimeModal } from "./time-select";
 
@@ -233,6 +234,44 @@ export class StartFocusModal extends Modal {
   }
 }
 
+/** A routine needs one answer, and even that is optional: Enter starts the timer. */
+export class StartRoutineModal extends Modal {
+  constructor(private readonly plugin: TaskHubPlugin, private readonly p: Practice) {
+    super(plugin.app);
+  }
+
+  override onOpen(): void {
+    const { plugin, p } = this;
+    let remind = plugin.settings.checkInMinutes;
+    this.modalEl.addClass("th-focus-modal");
+    this.titleEl.setText(`Start: ${p.name}`);
+    const form = this.contentEl.createEl("form", { cls: "vk-form", attr: { novalidate: "" } });
+    const box = form.createDiv({ cls: "vk-box" });
+    const what = textField(box, { label: "What will I do?", placeholder: "e.g. 20 minutes of breathing", value: "", ...(p.why ? { hint: `For: ${p.why}` } : {}) });
+    reminder(form.createDiv({ cls: "vk-box" }), plugin.app, remind, (m) => {
+      remind = m;
+    });
+    const err = form.createEl("p", { cls: "vk-err", attr: { role: "alert" } });
+    const go = form.createDiv({ cls: "vk-actions" }).createEl("button", { cls: "mod-cta", text: "Start", attr: { type: "submit" } });
+    form.addEventListener("submit", (e: SubmitEvent) => {
+      e.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true;
+      plugin.beginPractice(p, cleanFieldText(what.input.value), remind)
+        .then(() => this.close())
+        .catch((x: unknown) => {
+          go.disabled = false;
+          err.setText(`Could not start: ${x instanceof Error ? x.message : String(x)}`);
+        });
+    });
+    window.setTimeout(() => what.input.focus(), 0);
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 /** "What did you get done, and when did you stop?" Enter saves it as it stands. */
 export class StopModal extends Modal {
   private done = false;
@@ -255,7 +294,8 @@ export class StopModal extends Modal {
     if (missed !== null) did.createEl("p", { cls: "vk-hint", text: `The check-in at ${clockOf(missed)} wasn't answered, so the end is set to that time. Change it if you worked longer.` });
     // A routine has its own note, so there's room for more than one line.
     const ritual = run.practice === null ? null : (plugin.practice.book.practices.find((p) => p.name === run.practice) ?? null);
-    const got = ritual ? { input: noteField(did, "What did you notice?", "Optional. It's kept in this routine's own note") } : textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
+    const got = textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
+    const note = ritual ? noteField(did, "Anything to note?", "Optional. It's kept in this routine's own note") : null;
     const when = form.createDiv({ cls: "vk-box" });
     const row = when.createDiv({ cls: "vk-times" });
     const total = createEl("p", { cls: "vk-hint", attr: { "aria-live": "polite" } });
@@ -284,8 +324,8 @@ export class StopModal extends Modal {
       }
       if (plugin.focus.run?.startedAt === run.startedAt) {
         const said = cleanFieldText(got.input.value);
-        plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(ritual ? {} : run.what ? { got: said } : { what: said }) });
-        const words = got.input.value.trim();
+        plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(run.what ? { got: said } : { what: said }) });
+        const words = note?.value.trim() ?? "";
         // If it can't be saved, the words stay on screen to copy.
         if (ritual && words) void plugin.ritualNotes.write(ritual, stamp(span.start).slice(0, 10), words).catch((e2: unknown) => new Notice(`Could not save your note (${e2 instanceof Error ? e2.message : String(e2)}). You wrote:\n${words}`, 0));
       }

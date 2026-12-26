@@ -12,7 +12,7 @@ import { FocusLog } from "./focus-log";
 import { isIdle } from "./insight";
 import { cleanFieldText, currentTasks, openSteps, type Task, type TaskPatch, type Undo } from "./model";
 import { FOCUS_ICON, FocusTimer, runLabel, type FocusRun } from "./focus";
-import { CorrectModal, FocusPickerModal, StartFocusModal, StopModal, openStepMenu, type StartAnswers } from "./focus-modals";
+import { CorrectModal, FocusPickerModal, StartFocusModal, StartRoutineModal, StopModal, openStepMenu, type StartAnswers } from "./focus-modals";
 import { FocusBanner, NowBar } from "./now-bar";
 import { openEntries, type MenuEntry } from "./move-menu";
 import { Recorder } from "./record";
@@ -139,7 +139,10 @@ export default class TaskHubPlugin extends Plugin {
     this.registerEvent(this.app.metadataCache.on("changed", (file) => {
       if (file.path === this.dayLog.path()) void this.dayLog.reload();
       if (file.path === this.focusLog.path()) void this.focusLog.reload().then(() => this.index.touch());
-      if (file.path === this.practice.path()) void this.practice.reload().then(() => this.index.touch());
+      if (file.path === this.practice.path()) void this.practice.reload().then(() => {
+        this.record.routineSummaries();
+        this.index.touch();
+      });
       void this.index.update(file);
     }));
     this.registerEvent(
@@ -163,7 +166,18 @@ export default class TaskHubPlugin extends Plugin {
         void this.saveSettings();
         new Notice("Task Hub is set up for this Work OS vault. Settings → Task Hub to change it.", 8000);
       }
-      void Promise.all([this.dayLog.reload(), this.focusLog.reload(), this.practice.reload()]).then(() => this.index.rebuild());
+      void Promise.all([this.dayLog.reload(), this.focusLog.reload(), this.practice.reload()]).then(() => {
+        this.record.routineSummaries();
+        return this.index.rebuild();
+      });
+      // A day that ends without a routine is a missed one, so its note is counted again.
+      let day = stamp(Date.now()).slice(0, 10);
+      this.registerInterval(window.setInterval(() => {
+        const now = stamp(Date.now()).slice(0, 10);
+        if (now === day) return;
+        day = now;
+        this.record.routineSummaries();
+      }, 60_000));
       this.focus.restore();
     });
   }
@@ -307,12 +321,17 @@ export default class TaskHubPlugin extends Plugin {
     if (task) await this.markStep(task, what);
   }
 
-  /** One tap: its purpose is already written, so the clock starts at once. */
-  async focusOnPractice(p: Practice): Promise<void> {
+  /** Its purpose is already written, so it only asks what you'll do. */
+  focusOnPractice(p: Practice): void {
+    new StartRoutineModal(this, p).open();
+  }
+
+  async beginPractice(p: Practice, what: string, remind: number): Promise<void> {
     if (!(await this.clock.clear(p.name))) return;
     if (this.focus.run) this.focus.stop();
     await this.ritualNotes.ready(p);
-    this.focus.start({ title: p.name, path: null, project: null, practice: p.name, what: "", why: p.why, intention: "", threat: "", remind: this.settings.checkInMinutes });
+    this.focus.start({ title: p.name, path: null, project: null, practice: p.name, what, why: p.why, intention: "", threat: "", remind });
+    this.record.routineSummaries();
   }
 
   /** The task the timer belongs to. If its line was reworded meanwhile, the one In progress in the same note is meant. */
@@ -381,6 +400,7 @@ export default class TaskHubPlugin extends Plugin {
       const today = stamp(run.startedAt).slice(0, 10);
       const name = run.practice;
       await this.practice.edit((text) => setSession(text, { date: today, name, minutes: minutes + (parseBook(text).sessions.find((s) => s.date === today && s.name === name)?.minutes ?? 0) }));
+      this.record.routineSummaries();
       return;
     }
     const task = this.focusedTask(run);

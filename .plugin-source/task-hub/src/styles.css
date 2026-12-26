@@ -753,3 +753,9 @@ body:has(> .vk-banner.is-pill) .th-root:not(.th-in-note) { padding-bottom: 130px
   .th-now-kicker, .th-now-actions .th-btn:is([data-fk="now-step"], [data-fk="now-done"]), .th-now-actions .th-btn[data-fk="now-start"] .th-icon + span { display: none; }
   .th-root .th-now-text > :is(.th-now-title, .th-now-line:only-child) { display: block; max-width: 100%; }
 }
+
+/* Start and End side by side on a narrow phone: the time itself must fit between − and +. */
+@media (max-width: 420px) {
+  .vk-form .vk-times .vk-time-box button, .is-mobile .vk-form .vk-times .vk-time-box button { width: 28px; }
+  .vk-form .vk-times .vk-time-box input[type="text"] { font-size: 1em; }
+}

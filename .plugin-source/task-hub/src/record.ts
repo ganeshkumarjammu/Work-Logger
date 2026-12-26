@@ -5,8 +5,9 @@ import { bare, nameOf, stamp, stampMs, whatOf, type FocusSession } from "./diary
 import { runLabel, type FocusRun } from "./focus";
 import type TaskHubPlugin from "./main";
 import { cleanFieldText, type Task, type Undo } from "./model";
-import { changeDaily, changeTask, dailyLine, finishedLine, linkRitualLine, removeFinished, taskLine, tickInNote, tickRitual, withHeadingOnTop, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
+import { changeDaily, changeTask, dailyLine, finishedLine, linkRitualLine, removeFinished, taskLine, tickInNote, tickRitual, withHeadingOnTop, withRoutineSummary, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
 import { formatEst } from "./parse";
+import { routineSummary } from "./practice-log";
 
 /**
  * Writes what you did into your notes as plain lines: the day into the daily note, the task's story into the task note.
@@ -102,7 +103,7 @@ export class Recorder {
 
   private summary(text: string, file: TFile, why: string | null, legacy: number): string {
     const s = this.plugin.settings;
-    // A routine's note already says why, and Practice keeps its totals.
+    // A routine's note has a summary of its own: routineSummaries.
     if (!this.plugin.index.tasks().some((t) => t.kind === "note" && t.path === file.path)) return text;
     const n = this.mine(file.path).length;
     const now = this.plugin.focus.run;
@@ -224,6 +225,22 @@ export class Recorder {
       const { timeInTaskNotes, taskLogHeading } = this.plugin.settings;
       const file = timeInTaskNotes ? this.plugin.ritualNotes.find(name) : null;
       if (file) await this.app.vault.process(file, (text) => tickInNote(text, taskLogHeading, now.slice(0, 10), now.slice(11), minutes));
+    });
+  }
+
+  /** Days done and missed, consistency and time at the top of every routine's note. A note that's already right isn't touched. */
+  routineSummaries(): void {
+    void this.run("the routine's summary", async () => {
+      const { settings, practice, ritualNotes } = this.plugin;
+      if (!settings.timeInTaskNotes || settings.summaryPlace === "off") return;
+      const today = stamp(Date.now()).slice(0, 10);
+      for (const name of new Set([...practice.book.practices, ...practice.book.sessions].map((x) => x.name))) {
+        const file = ritualNotes.find(name);
+        if (!file) continue;
+        const summary = routineSummary(practice.book, name, today);
+        const text = await this.app.vault.read(file);
+        if (withRoutineSummary(text, summary) !== text) await this.app.vault.process(file, (t) => withRoutineSummary(t, summary));
+      }
     });
   }
 

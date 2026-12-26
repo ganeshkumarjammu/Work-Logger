@@ -157,6 +157,32 @@ export function tickInNote(text: string, heading: string, day: string, clock: st
   return minutes > 0 ? insertUnderHeading(text, heading, `- ${day} ${clock} ✓ ${formatEst(minutes)}`, "auto-newest") : text;
 }
 
+const SUMMARY = "## Summary";
+const SUMMARY_LINE = /^- \*\*(?:Consistency|Days|Times due|Time spent|Last done|\d{4}(?:-\d{2})?):\*\* /;
+
+/** The numbers at the top of a routine's note, rewritten in place. Anything of yours under the same heading stays. */
+export function withRoutineSummary(text: string, summary: readonly string[]): string {
+  if (summary.length === 0) return text;
+  const eol = eolOf(text);
+  const lines = text.split(/\r?\n/);
+  const open = outsideCode(lines);
+  const h = lines.findIndex((l, i) => open[i] === true && l.trim() === SUMMARY);
+  if (h < 0) {
+    const first = lines.findIndex((l, i) => open[i] === true && /^## /.test(l));
+    if (first < 0) return `${text.trimEnd()}${eol}${eol}${[SUMMARY, ...summary].join(eol)}${eol}`;
+    lines.splice(first, 0, SUMMARY, ...summary, "");
+    return lines.join(eol);
+  }
+  const next = lines.findIndex((l, i) => i > h && open[i] === true && /^#{1,6}\s/.test(l));
+  const end = next < 0 ? lines.length : next;
+  const section = lines.slice(h + 1, end);
+  const at = section.findIndex((l) => SUMMARY_LINE.test(l));
+  const kept = section.filter((l) => !SUMMARY_LINE.test(l));
+  kept.splice(at < 0 ? 0 : at, 0, ...summary);
+  lines.splice(h + 1, end - h - 1, ...kept);
+  return lines.join(eol);
+}
+
 const span = (e: Entry): string =>
   e.end === null ? "now" : `${e.end.slice(0, 10) === e.start.slice(0, 10) ? e.end.slice(11) : e.end} · ${formatEst(e.minutes)}`;
 

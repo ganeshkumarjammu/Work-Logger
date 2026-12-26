@@ -26,6 +26,11 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.24.0
+
+- **A routine's note sums itself up** under *Summary*: consistency, days in a row, all days, done, missed, total time, and each month with the dates you missed. It's kept up to date, and what you write yourself stays.
+- **Starting a routine asks *What will I do?*, stopping asks *What did you get done?*** Both go on that day's line in its note. Leave them empty if you like: Enter goes on. Longer thoughts have their own box.
+
 ## What's new in 1.23.0
 
 - **Every time you do a routine it's added to the routine's own note too,** under *Time log*: start and end when you used the timer, or the time and length when you ticked it. The daily note gets its line as before. Undo takes both out.

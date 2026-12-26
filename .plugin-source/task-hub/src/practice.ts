@@ -73,6 +73,7 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new NewPracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
     await store.edit((t) => addPractice(t, p));
     await host.plugin.ritualNotes.ready(p);
+    host.plugin.record.routineSummaries();
     host.refresh();
   }).open() }, "Add a routine or practice");
   if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
@@ -108,9 +109,8 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
       await store.edit((text) => setSession(text, { date: today, name: p.name, minutes }));
       if (minutes > 0) await host.plugin.ritualNotes.ready(p);
       host.plugin.record.ticked(p.name, minutes);
-      if (minutes > 0) {
-        await host.plugin.ritualNotes.relink(p.name, today);
-      }
+      host.plugin.record.routineSummaries();
+      if (minutes > 0) await host.plugin.ritualNotes.relink(p.name, today);
       return async () => {
         await store.edit((text) => setSession(text, { date: today, name: p.name, minutes: before }));
         host.plugin.record.ticked(p.name, before);

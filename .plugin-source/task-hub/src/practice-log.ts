@@ -1,5 +1,6 @@
 import { addDays, type DayEntry } from "./insight";
 import { cleanListName } from "./model";
+import { formatEst } from "./parse";
 import { fallsOn, formatSchedule, nearest, parseSchedule, type Schedule } from "./schedule";
 
 /** Practices repeat, so they're counted, not finished. Pure logic; the note is the only store. */
@@ -226,9 +227,10 @@ export interface YearLine {
 }
 
 /** One year of every routine and practice, worked out from the log: nothing extra is written. */
-export function yearLines(b: PracticeBook, year: number, today: string): YearLine[] {
-  const first = `${year}-01-01`;
-  const last = `${year}-12-31` < today ? `${year}-12-31` : today;
+export const yearLines = (b: PracticeBook, year: number, today: string): YearLine[] => linesBetween(b, `${year}-01-01`, `${year}-12-31`, today);
+
+function linesBetween(b: PracticeBook, first: string, end: string, today: string): YearLine[] {
+  const last = end < today ? end : today;
   const byName = new Map<string, Practice[]>();
   for (const p of b.practices) byName.set(p.name, [...(byName.get(p.name) ?? []), p]);
   // A routine whose line was deleted still has its days in the log.
@@ -237,7 +239,7 @@ export function yearLines(b: PracticeBook, year: number, today: string): YearLin
   for (const [name, runs] of byName) {
     const mine = b.sessions.filter((s) => s.name === name);
     const dates = new Set(mine.map((s) => s.date));
-    const inYear = mine.filter((s) => s.date >= first && s.date <= `${year}-12-31`);
+    const inYear = mine.filter((s) => s.date >= first && s.date <= end);
     const marks = new Map<string, DayMark>();
     for (const p of runs) {
       const to = p.to < last ? p.to : last;
@@ -265,6 +267,45 @@ export function yearLines(b: PracticeBook, year: number, today: string): YearLin
     out.push({ name, schedule: runs[runs.length - 1]?.schedule ?? null, marks, done, missed, percent: percentOf(done, missed), best, days: new Set(inYear.map((s) => s.date)).size, minutes: inYear.reduce((n, s) => n + s.minutes, 0) });
   }
   return out;
+}
+
+/** A routine's whole story, as lines for its own note. Empty before its first day. */
+export function routineSummary(b: PracticeBook, name: string, today: string): string[] {
+  const book: PracticeBook = { practices: b.practices.filter((p) => p.name === name), sessions: b.sessions.filter((s) => s.name === name) };
+  const all = linesBetween(book, "0000-01-01", "9999-12-31", today)[0];
+  if (!all) return [];
+  const latest = [...book.practices].sort((a, z) => a.from.localeCompare(z.from)).pop();
+  const active = latest !== undefined && latest.to >= today;
+  const daily = all.schedule === null || all.schedule.kind === "daily";
+  const unit = (n: number): string => (daily ? (n === 1 ? "day" : "days") : n === 1 ? "time" : "times");
+  const dates = [...new Set(book.sessions.map((s) => s.date))].sort();
+  const since = [...book.practices.map((p) => p.from), ...dates].sort()[0] ?? today;
+  const open = [...all.marks.values()].filter((m) => m === "open").length;
+  const run = active ? runNow(book, latest, today) : 0;
+  const known = all.marks.size > 0;
+  const join = (...bits: string[]): string => bits.filter((x) => x !== "").join(" · ");
+
+  /** One month, or a whole year once it's over. */
+  const part = (key: string): string => {
+    const marks = [...all.marks].filter(([d]) => d.startsWith(key)).sort(([a], [z]) => a.localeCompare(z));
+    const missed = marks.filter(([, m]) => m === "missed").map(([d]) => Number(d.slice(8)));
+    const mine = book.sessions.filter((s) => s.date.startsWith(key));
+    const minutes = mine.reduce((n, s) => n + s.minutes, 0);
+    const done = marks.length > 0 ? marks.filter(([, m]) => m === "done").length : new Set(mine.map((s) => s.date)).size;
+    return `- **${key}:** ${join(`${done} done`, missed.length === 0 ? "" : `${missed.length} missed${key.length === 7 ? ` (${missed.join(", ")})` : ""}`, minutes > 0 ? formatEst(minutes) : "")}`;
+  };
+  const year = today.slice(0, 4);
+  const keys = new Set([...all.marks.keys(), ...dates].map((d) => (d.startsWith(year) ? d.slice(0, 7) : d.slice(0, 4))));
+
+  return [
+    ...(known ? [`- **Consistency:** ${all.percent === null ? "counts from the first one done or missed" : join(`${all.percent}%`, run > 0 ? `${run} ${unit(run)} in a row now` : "", `longest ${all.best}`)}`] : []),
+    known
+      ? `- **${daily ? "Days" : "Times due"}:** ${join(`${all.marks.size} in all since ${since}`, `${all.done} done`, `${all.missed} missed`, open > 0 ? `${open} can still be done` : "", all.days > all.done ? `done on ${all.days} days` : "", active || latest === undefined ? "" : `ended ${latest.to}`)}`
+      : `- **Days:** ${all.days} done since ${since}`,
+    `- **Time spent:** ${all.minutes > 0 ? join(`${formatEst(all.minutes)} in all`, `about ${formatEst(Math.max(1, Math.round(all.minutes / Math.max(1, dates.length))))} a day it was done`) : "none yet"}`,
+    `- **Last done:** ${dates[dates.length - 1] ?? "not yet"}`,
+    ...[...keys].sort().reverse().map(part),
+  ];
 }
 
 /** Turns kept in a row up to now. Today still open doesn't break it. */

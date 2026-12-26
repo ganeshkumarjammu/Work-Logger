@@ -8,14 +8,14 @@ import {
 } from "../src/insight";
 import { addMonths, byDay, checkDay, comingUp, datesPatch, dayWords, monthDays, ritualsOn } from "../src/agenda";
 import { cleanListName, type Project, type Task } from "../src/model";
-import { activePractices, addPractice, discipline, isDue, lastDue, turns, ended, focusedMinutes, parseBook, replacePractice, setSession, tally, percentOf, runNow, yearLines, type Practice } from "../src/practice-log";
+import { activePractices, addPractice, discipline, isDue, lastDue, turns, ended, focusedMinutes, parseBook, replacePractice, setSession, tally, percentOf, routineSummary, runNow, yearLines, type Practice } from "../src/practice-log";
 import { appendFocus, belongs, diary, formatFocus, isWritten, nameOf, parseFocusLog, replaceFocus, shortDate, stampMs, whatOf, type FocusSession } from "../src/diary";
 import { describeSchedule, fallsOn, formatSchedule, parseSchedule, type Schedule } from "../src/schedule";
 import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parseClock, parseDays, noteValueToStatus, symbolToStatus } from "../src/parse";
 
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
-import { changeDaily, changeTask, dailyLine, finishedLine, removeFinished, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { changeDaily, changeTask, dailyLine, finishedLine, removeFinished, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -318,6 +318,37 @@ test("a routine's own note lists the days it was ticked, once each, and keeps yo
   assert.ok(tickInNote(said, "## Time log", "2026-12-26", "09:00", 80).includes("- 2026-12-26 07:00 ✓ 1h 20m with a friend\n"));
   assert.equal(tickInNote(two, "## Time log", "2026-12-26", "09:00", 0), one);
   assert.equal(tickInNote(note, "## Time log", "2026-12-26", "09:00", 0), note);
+});
+
+test("a routine's note sums up its days, consistency and time, and leaves your words alone", () => {
+  const pr = (schedule: Schedule, from: string, to = "9999-12-31"): Practice => ({ name: "Walk", kind: null, minutes: 5, from, to, goal: 1, schedule, why: "" });
+  const did = (...dates: string[]) => dates.map((date) => ({ date, name: "Walk", minutes: 20 }));
+  const book = { practices: [pr({ kind: "daily" }, "2026-11-29")], sessions: did("2026-11-29", "2026-12-01", "2026-12-24", "2026-12-25") };
+  const got = routineSummary(book, "Walk", "2026-12-26");
+  assert.deepEqual(got.slice(0, 4), [
+    "- **Consistency:** 15% · 2 days in a row now · longest 2",
+    "- **Days:** 28 in all since 2026-11-29 · 4 done · 23 missed · 1 can still be done",
+    "- **Time spent:** 1h 20m in all · about 20m a day it was done",
+    "- **Last done:** 2026-12-25",
+  ]);
+  assert.equal(got[4]?.startsWith("- **2026-12:** 3 done · 22 missed (2, 3, 4,"), true);
+  assert.equal(got[5], "- **2026-11:** 1 done · 1 missed (30) · 20m");
+  // Next year, last year is one line.
+  assert.equal(routineSummary(book, "Walk", "2027-01-01").at(-1), "- **2026:** 4 done · 29 missed · 1h 20m");
+  // Weekly: Monday 7 done on the 9th and again on the 10th, the 14th missed, the 21st open.
+  const week = { practices: [pr({ kind: "week", days: [1] }, "2026-12-07")], sessions: did("2026-12-09", "2026-12-10") };
+  assert.equal(routineSummary(week, "Walk", TODAY)[1], "- **Times due:** 3 in all since 2026-12-07 · 1 done · 1 missed · 1 can still be done · done on 2 days");
+  assert.equal(routineSummary({ practices: [pr({ kind: "daily" }, "2026-12-20", "2026-12-21")], sessions: did("2026-12-20") }, "Walk", TODAY)[1], "- **Days:** 2 in all since 2026-12-20 · 1 done · 1 missed · ended 2026-12-21");
+  assert.equal(routineSummary({ practices: [pr({ kind: "daily" }, TODAY)], sessions: [] }, "Walk", TODAY)[0], "- **Consistency:** counts from the first one done or missed");
+  assert.deepEqual(routineSummary({ practices: [pr({ kind: "daily" }, "2027-01-01")], sessions: [] }, "Walk", TODAY), []);
+
+  const note = "---\ntype: routine\n---\n\n# Walk\n\n**Why:** calm\n\n## Notes\n\n### 2026-12-25\n\ncold\n";
+  const one = withRoutineSummary(note, ["- **Days:** 1", "- **2026-12:** 1 done"]);
+  assert.equal(one, note.replace("## Notes", "## Summary\n- **Days:** 1\n- **2026-12:** 1 done\n\n## Notes"));
+  assert.equal(withRoutineSummary(one, ["- **Days:** 1", "- **2026-12:** 1 done"]), one);
+  const mine = one.replace("## Summary\n", "## Summary\nMy target is 80%.\n").replace("\n\n## Notes", "\n- **Shoes:** new\n\n## Notes");
+  assert.equal(withRoutineSummary(mine, ["- **Days:** 2"]), mine.replace("- **Days:** 1\n- **2026-12:** 1 done", "- **Days:** 2"));
+  assert.equal(withRoutineSummary(one.replaceAll("\n", "\r\n"), ["- **Days:** 2"]).includes("\r\n- **Days:** 2\r\n\r\n## Notes"), true);
 });
 
 test("a weekly ritual is due from its day until done, and is one promise a week", () => {
