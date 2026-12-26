@@ -17,4 +17,4 @@ await esbuild.build({
 });
 
 // styles.css is made from the shared parts plus this plugin's own. Edit src/styles.css, not styles.css.
-writeFileSync("styles.css", `${readFileSync("../shared/shared.css", "utf8")}\n${readFileSync("src/styles.css", "utf8")}`);
+writeFileSync("styles.css", ["../shared/shared.css", "../shared/bloom.css", "src/styles.css"].map((f) => readFileSync(f, "utf8")).join("\n"));

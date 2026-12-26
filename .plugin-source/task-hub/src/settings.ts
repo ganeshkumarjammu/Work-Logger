@@ -1,4 +1,4 @@
-import { cheer } from "./celebrate";
+import { cheer } from "../../shared/bloom";
 import { PluginSettingTab, Setting, type App } from "obsidian";
 import { BANNER_PLACES, PHONE_PLACES, PLACE_LABEL, PLACE_VERSION, computerPlace, parsePlace, type BannerPlace } from "../../shared/banner";
 import { isTime, normalizeTime } from "../../shared/clock";
@@ -408,8 +408,8 @@ export class TaskHubSettingTab extends PluginSettingTab {
     slider(day, "Tasks at a time", "How many tasks Today shows, and when the board warns about Do now. Three is a good number.", s.wipLimit, 1, 10, (v) => ({ wipLimit: v }));
     slider(day, "Send old tasks to Review after … days", "Open tasks older than this leave the board. Nothing is deleted: Review asks what to do with each one.", s.staleDays, 3, 90, (v) => ({ staleDays: v }));
     slider(day, "Show done tasks from the last … days", "On the board and on project pages.", s.doneDays, 1, 60, (v) => ({ doneDays: v }));
-    toggle(day, "Celebrate finished tasks", "A card with your progress and coloured pieces when you finish a task or a routine, or stop the timer; a few pieces for a step. Bigger when the day's list is done.", s.celebrate, (v) => ({ celebrate: v }))
-      .addButton((b) => b.setButtonText("Show me").onClick(() => cheer(containerEl.ownerDocument, b.buttonEl.getBoundingClientRect(), { head: "3 of 5 done", what: "This is what finishing a task looks like", note: "For: the reason you gave it", from: 0.4, to: 0.6, big: true })));
+    toggle(day, "Celebrate finished tasks", "A flower opens when you finish a task or a routine, or stop the timer: each open petal is a part of your day done. A small blossom for a step, and falling petals when the day's list is done.", s.celebrate, (v) => ({ celebrate: v }))
+      .addButton((b) => b.setButtonText("Show me").onClick(() => cheer(containerEl.ownerDocument, b.buttonEl.getBoundingClientRect(), { head: "3 of 5 done", what: "This is what finishing a task looks like", note: "For: the reason you gave it", from: 0.4, to: 0.6, big: false })));
     toggle(day, "Calendar: day beside the month", "On a wide screen. Off = the day's list is below the month.", s.calendarSide, (v) => ({ calendarSide: v }));
     pick(day, "Tasks in the Calendar plugin", "Dots on their days: red = deadline, accent colour = planned. Needs the Calendar plugin.", s.calendar, [["list", "Dots and a list"], ["dots", "Dots only"], ["off", "Off"]], (v) => ({ calendar: v }));
     new Setting(day).setName("Your lists").setDesc("One per line. You can move any task into one. It leaves the board and is kept under Review. Someday and Ignored are always there.")

@@ -1,5 +1,6 @@
 import { Modal, type App } from "obsidian";
-import { cheer, routineCheer, tickPlace } from "./celebrate";
+import { cheer } from "../../shared/bloom";
+import { routineCheer, tickPlace } from "./celebrate";
 import { shortDate } from "./diary";
 import { addDays, daysBetween } from "./insight";
 import { minuteChoices } from "./focus-modals";

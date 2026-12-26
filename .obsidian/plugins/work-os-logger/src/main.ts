@@ -12,6 +12,8 @@ import {
 } from "./core";
 import { CHECK_IN_CHOICES, FocusCheckModal, IntentionModal, clock, focusMessage, tallyFocus, type FocusAnswer, type FocusTally } from "./focus";
 
+import { blossom, cheer, type Cheer } from "../../../../.plugin-source/shared/bloom";
+
 /** How the running-line sync treats a timer change. "keep" leaves the notes alone (the caller writes them). */
 type LineSync = "sync" | "keep";
 
@@ -20,6 +22,9 @@ export const TIMER_EVENT = "work-os:timer";
 
 /** "what · 🎯 intention" for a time-log line. Written after " — " in the daily note so the task name stays first. */
 const withIntent = (what: string, intent?: string): string => [what, intent ? `🎯 ${intent}` : ""].filter(Boolean).join(" · ");
+
+/** File names are written with _; the card shows them as words. */
+const asWords = (name: string): string => name.replace(/_/g, " ");
 
 const timerKey = (t: Timer): string => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0, t.intent ?? ""].join("|");
 import {
@@ -188,6 +193,8 @@ interface Settings {
   checkInMins: number;
   /** Shows the "Working on" banner while a timer runs. */
   focusBanner: boolean;
+  /** A flower when a task is finished or time is saved. */
+  celebrate: boolean;
 }
 
 interface LastLog {
@@ -246,6 +253,7 @@ const DEFAULTS: Settings = {
   quickUnder: "log",
   checkInMins: 15,
   focusBanner: true,
+  celebrate: true,
 };
 
 const FALLBACK: Record<string, string> = {
@@ -614,11 +622,11 @@ export default class WorkOSLogger extends Plugin {
       await this.loadRunning();
       await this.requestStop(false);
     },
-    /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). */
+    /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). Without the flower: the plugin that asked shows its own. */
     finish: async (path: string): Promise<boolean> => {
       const f = this.file(path);
       if (!f || this.fm(f).type !== "task") return false;
-      await this.finishTaskFile(f);
+      await this.finishTaskFile(f, null, false);
       return true;
     },
     /** Makes a task note from the Task Note template, the same as Menu → T, without opening it or starting a timer. */
@@ -840,7 +848,7 @@ export default class WorkOSLogger extends Plugin {
           due: fm.due ? String(fm.due).slice(0, 10) : null,
           priority: parsePriority(fm.priority),
           done: false,
-          onToggle: () => void this.finishTaskFile(f),
+          onToggle: (at) => void this.finishTaskFile(f, at),
           onOpen: () => void this.openFile(f),
         };
         if (keep(row)) {
@@ -864,7 +872,7 @@ export default class WorkOSLogger extends Plugin {
           due: dueOf(it.text),
           priority: priorityOfText(it.text),
           done: false,
-          onToggle: () => void this.toggleCheckbox(f, it.line, it.text),
+          onToggle: (at) => void this.toggleCheckbox(f, it.line, it.text, at),
           onOpen: () => void this.openAt(f, it.line),
         };
         if (keep(row)) rows.push(row);
@@ -892,7 +900,7 @@ export default class WorkOSLogger extends Plugin {
     ];
   }
 
-  async toggleCheckbox(file: TFile, line: number, text: string): Promise<void> {
+  async toggleCheckbox(file: TFile, line: number, text: string, at: DOMRect): Promise<void> {
     let ok = false;
     await this.edit(file, (c) => {
       const next = setCheckbox(c, line, text, true);
@@ -900,6 +908,7 @@ export default class WorkOSLogger extends Plugin {
       ok = true;
       return next;
     });
+    if (ok && this.store.settings.celebrate) blossom(activeDocument, at);
     new Notice(ok ? `✔ Ticked in ${file.basename}: ${plainText(text)}` : "That line was changed meanwhile, so nothing was ticked. The list has been refreshed.");
     await this.paintTaskLists();
   }
@@ -1911,7 +1920,7 @@ export default class WorkOSLogger extends Plugin {
       new Notice("Less than a minute, so nothing was saved.");
       return;
     }
-    await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false);
+    this.reward(await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false));
   }
 
   /**
@@ -2278,7 +2287,7 @@ export default class WorkOSLogger extends Plugin {
       if (!opts.quiet) new Notice("Less than 15 seconds. Nothing logged.");
       return;
     }
-    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true);
+    this.reward(await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true));
   }
 
   /** Menu → E: log the step that just ended, keep the clock going, ask what comes next. */
@@ -2312,11 +2321,16 @@ export default class WorkOSLogger extends Plugin {
       new Notice("Less than 15 seconds since this step started, so nothing was logged. The timer keeps going.", 8000);
       return false;
     }
+    const s = this.store.settings;
     const doLog = async (m: number | null) => {
       const next: Timer = { ...r, start: endAt, label: "" };
       await this.setRunning(next, this.paused, this.pin, "keep"); // first, so a double tap cannot log twice
       // the finished step takes the running line's place; the next step gets a fresh line after it
-      if (m !== null) await this.logSession({ ...r, start: endAt - m * 60000 }, m, "", false, "", true);
+      if (m !== null && (await this.logSession({ ...r, start: endAt - m * 60000 }, m, "", false, "", true)) && s.celebrate) {
+        // A question comes next, so only a small blossom on the timer: no card over it.
+        const at = this.bannerEl?.getBoundingClientRect();
+        if (at) blossom(activeDocument, new DOMRect(at.left, at.top, 32, at.height));
+      }
       await this.safeLines("next step", () => this.writeRunningLines(next));
     };
     if (mins > this.store.settings.capMins) {
@@ -2368,7 +2382,12 @@ export default class WorkOSLogger extends Plugin {
   }
 
   /** With replaceRunning, the finished line takes the place of the timer's running line (added at start). */
-  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean, mark = "", replaceRunning = false): Promise<void> {
+  private reward(c: Cheer | null): void {
+    if (c && this.store.settings.celebrate) cheer(activeDocument, null, c);
+  }
+
+  /** Returns the card for a session worth one: not an interruption, not one you called distracted, not a silent save. */
+  private async logSession(r: Timer, mins: number, rawNote: string, quiet: boolean, mark = "", replaceRunning = false): Promise<Cheer | null> {
     const start = new Date(r.start);
     const end = new Date(r.start + mins * 60000);
     const date = ymd(start);
@@ -2416,23 +2435,32 @@ export default class WorkOSLogger extends Plugin {
     } catch (e) {
       console.error("Work OS Logger: writing log", e);
       new Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 10000);
-      return;
+      return null;
     }
     s.lastLog = { date, mins, title, taskPath, taskLine, dailyPath: dailyAt, dailyLine: toDaily ? dailyLine : "" };
     await this.save();
     const days = await this.refreshAll();
-    if (quiet) return;
+    if (quiet) return null;
 
     const goal = s.settings.dailyGoalMins;
     const dayBefore = before[date]?.total ?? 0;
     const dayNow = days[date]?.total ?? 0;
     const st = streak(days, this.today(), s.settings.skipWeekends);
-    const lines = [`✔ ${fmtDur(mins)} logged · ${title}`, `Today ${fmtDur(dayNow)} of ${fmtDur(goal)} · 🔥 ${st}-day streak`];
-    if (dayBefore < goal && dayNow >= goal) lines.push("🎯 Daily goal reached!");
+    const reached = dayBefore < goal && dayNow >= goal;
+    const sofar = `${fmtDur(dayNow)} of ${fmtDur(goal)} today · 🔥 ${st}-day streak`;
+    const card: Cheer | null = k.id === "interrupt" || mark === "😵" ? null : {
+      head: reached ? "Daily goal reached!" : `${fmtDur(mins)} ${k.id === "work" || k.id === "learn" ? "focused" : "logged"}`,
+      what: `${reached ? `${fmtDur(mins)} · ` : ""}${r.label || asWords(title)}`, note: sofar, from: goal > 0 ? dayBefore / goal : 0, to: goal > 0 ? dayNow / goal : 1, big: reached,
+    };
+    const lines = [`✔ ${fmtDur(mins)} · ${k.emoji} ${what || k.label} · ${title}${tail}`];
+    // The card says how far the day got, so the message doesn't say it twice.
+    if (!card || !s.settings.celebrate) {
+      lines.push(sofar);
+      if (reached) lines.push("🎯 Daily goal reached!");
+    }
     const lvBefore = level(totalAll(before)).level;
     const lvNow = level(totalAll(days)).level;
     if (lvNow > lvBefore) lines.push(`⬆ Level ${lvNow}!`);
-    lines[0] = `✔ ${fmtDur(mins)} · ${k.emoji} ${what || k.label} · ${title}${tail}`;
     if (mark) {
       const daily = this.file(dailyAt);
       const c = daily ? countOutcomes(await this.app.vault.read(daily), this.logHeadings()) : {};
@@ -2446,6 +2474,7 @@ export default class WorkOSLogger extends Plugin {
     );
     if (file && taskPath) this.noticeOpening(lines.join("\n"), file, taskLine);
     else this.noticeOpening(lines.join("\n"), await this.ensureDaily(date), dailyLine);
+    return card;
   }
 
   async undoLast(): Promise<void> {
@@ -2674,7 +2703,8 @@ export default class WorkOSLogger extends Plugin {
     await this.finishTaskFile(file);
   }
 
-  async finishTaskFile(file: TFile): Promise<void> {
+  /** `at` is the tick you made, where the petals start. */
+  async finishTaskFile(file: TFile, at: DOMRect | null = null, flower = this.store.settings.celebrate): Promise<void> {
     if (this.running?.path === file.path) await this.stopTimer({ quiet: true });
     if (this.pin?.path === file.path) {
       await this.setRunning(this.running, this.paused, null);
@@ -2699,7 +2729,22 @@ export default class WorkOSLogger extends Plugin {
     let weekDone = 0;
     for (const [d, v] of Object.entries(days)) if (d >= ws) weekDone += v.done.length;
     if (!days[date]?.done.includes(name)) weekDone += 1; // the property index can lag a moment behind the edit
-    new Notice(`✅ Finished: ${name}\n${weekDone} task${weekDone === 1 ? "" : "s"} finished this week.\nLast step: fill "Explain it" (5 short lines).`, 8000);
+    const week = `${weekDone} task${weekDone === 1 ? "" : "s"} finished this week`;
+    if (flower) cheer(activeDocument, at, this.finishCheer(file, week));
+    new Notice(`✅ Finished: ${name}\n${flower ? "" : `${week}.\n`}Last step: fill "Explain it" (5 short lines).`, 8000);
+  }
+
+  /** The petals are the project's finished tasks. A task with no project, or alone in it, is a whole flower. */
+  private finishCheer(file: TFile, week: string): Cheer {
+    const project = this.projectOf(file);
+    const all = project === null ? [] : this.app.vault.getMarkdownFiles().filter((f) => !f.path.startsWith(F.templates + "/") && this.fm(f).type === "task" && this.projectOf(f) === project);
+    if (all.length < 2) return { head: "Task finished", what: asWords(file.basename), note: week, from: 0, to: 1, big: false };
+    const done = all.filter((f) => f.path === file.path || this.fm(f).status === "done").length;
+    const last = done === all.length;
+    return {
+      head: last ? `All ${done} tasks done!` : `${done} of ${all.length} done`,
+      what: asWords(file.basename), note: `${asWords(project ?? "")} · ${week}`, from: (done - 1) / all.length, to: done / all.length, big: last,
+    };
   }
 
   // ---------- meetings ----------
@@ -3062,6 +3107,16 @@ class LoggerSettings extends PluginSettingTab {
           await changed();
         }),
       );
+    new Setting(containerEl)
+      .setName("Celebrate finished work")
+      .setDesc("A flower opens when you finish a task or save time. Its petals are the project's finished tasks, or how much of your daily goal is done. Petals fall when all of it is.")
+      .addToggle((t) =>
+        t.setValue(s.celebrate).onChange(async (v) => {
+          s.celebrate = v;
+          await changed();
+        }),
+      )
+      .addButton((b) => b.setButtonText("Show me").onClick(() => cheer(containerEl.ownerDocument, b.buttonEl.getBoundingClientRect(), { head: "3 of 5 done", what: "This is what finishing a task looks like", note: "Project · 4 tasks finished this week", from: 0.4, to: 0.6, big: false })));
     new Setting(containerEl).setName("Weekends do not break the streak").addToggle((t) =>
       t.setValue(s.skipWeekends).onChange(async (v) => {
         s.skipWeekends = v;

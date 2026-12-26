@@ -140,6 +140,7 @@ Checkbox lines anywhere: `- [ ] text ⏫ 📅 2026-12-01` (⏫ high, 🔼 medium
 |---|---|
 | `src/core.ts` | Pure logic (parsing, dates, priority, the Now note). No Obsidian imports, so it can be tested in Node |
 | `src/ui.ts` | Plain-DOM drawing of the scoreboard, the menu and the task list |
+| `.plugin-source/shared/bloom.ts`, `bloom.css` | The flower, shared with Task Hub. After changing `bloom.css`, copy it to the end of `styles.css` |
 | `src/main.ts` | The add-on: commands, modals, timer, logging |
 | `main.js` | The built file Obsidian loads. Rebuild it after changing `src` |
 | `styles.css` | Uses Obsidian theme variables, so it follows light, dark and custom themes |
@@ -165,6 +166,7 @@ Then raise `version` in `manifest.json`, and turn the add-on off and on in Obsid
 
 ## Changes
 
+- **4.15.0**: a flower when you finish. Finishing a task opens a flower on a card: its petals are the project's finished tasks, and petals fall over the window when all of them are done. Stopping the timer or saving time does the same for the daily goal. A ticked checkbox gets one small blossom. No card for an interruption or a session you marked as distracted. Setting: *Celebrate finished work*, with *Show me*. When Task Hub finishes the task, only Task Hub shows its flower.
 - **4.11.0**: no spaces in names. New task, project and meeting notes are named with `_` (`Call_the_supplier.md`, `Team_Offsite/Team_Offsite_Info.md`, `2026-11-25_Weekly_Meeting.md`); headings keep the words as typed. New default folders: `00_Home`, `01_Inbox`, `02_Journal/Daily` and `/Weekly`, `03_Work` (tasks) with `03_Work/Projects`, `06_People/Meetings`, `90_Templates`, `99_Archive`. Project parts are `_Info`, `_Learning`, `_Explain` (templates `Project_Info` …); notes made by older versions are still found. This vault was restructured to match (Growth and Insights merged into `07_Growth`).
 
 - **4.10.0**: clear names: ⏱ **Task Timer** (Ctrl+Shift+K), ✏️ **Quick Log** (Ctrl+Shift+J, was "Note the time"), **Work OS Menu** (new default key Ctrl+Shift+M; the hotkey check covers all three). Quick Log has an optional **At** time picker and optional **Tags**, and writes under `## Time Log` by default as a `📝` line (never counted as time), so the day is one timeline; a setting puts it back under the notes heading. Practical Task Note template.

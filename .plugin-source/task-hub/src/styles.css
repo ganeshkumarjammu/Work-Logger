@@ -272,11 +272,6 @@
 @keyframes th-rise { from { transform: translateY(8px) scale(0.98); opacity: 0; } }
 @keyframes th-pop { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .th-cheer, .th-undo.is-done { animation: none; } }
-.th-burst { position: fixed; inset: 0; z-index: var(--layer-notice, 60); overflow: hidden; pointer-events: none; }
-.th-burst > span { position: absolute; }
-.th-burst-bit { width: 10px; height: 10px; border-radius: 50%; }
-.th-burst-bit.is-long { width: 6px; height: 16px; border-radius: 3px; }
-.th-burst-ring { width: 32px; height: 32px; border: 3px solid var(--color-green); border-radius: 50%; transform: translate(-50%, -50%) scale(0); }
 .th-resting { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--th-space-1); margin-bottom: var(--th-space-3); font-size: var(--font-ui-small); color: var(--th-muted); }
 
 /* ---------- the current task, at the top ---------- */
@@ -692,21 +687,6 @@ body.is-phone:has(> .vk-banner.is-bottom) .th-root:not(.th-in-note) { padding-bo
   .th-year-part .th-progress { display: none; }
   .th-year-sum { justify-content: space-between; padding-inline: var(--th-space-2); }
 }
-
-/* ---------- something finished: the card ---------- */
-.th-cheer-card { position: fixed; top: 18%; left: 50%; z-index: var(--layer-notice, 60); display: flex; align-items: center; gap: var(--size-4-4); box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 32px)); padding: var(--size-4-4) var(--size-4-6) var(--size-4-4) var(--size-4-4); border-radius: 20px; background: color-mix(in srgb, var(--color-green) 14%, var(--background-primary)); color: var(--text-normal); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); transform: translate(-50%, 0); pointer-events: none; }
-.th-cheer-ring { flex: none; width: 64px; height: 64px; }
-.is-big > .th-cheer-ring { width: 84px; height: 84px; }
-.th-cheer-ring svg { display: block; width: 100%; height: 100%; }
-.th-cheer-ring circle { fill: none; stroke-width: 6; transform: rotate(-90deg); transform-origin: 50% 50%; }
-.th-cheer-ring .is-track { stroke: color-mix(in srgb, var(--color-green) 22%, var(--background-primary)); }
-.th-cheer-ring .is-fill { stroke: var(--color-green); stroke-linecap: round; }
-.th-cheer-ring path { fill: none; stroke: var(--color-green); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.th-cheer-words { min-width: 0; }
-.th-cheer-head { font-size: 1.3em; font-weight: var(--font-bold); line-height: 1.25; text-wrap: balance; }
-.is-big .th-cheer-head { font-size: 1.5em; }
-.th-cheer-what { overflow-wrap: anywhere; }
-.th-cheer-note { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 
 /* ---------- add a task: one framed box, so it reads as the place to write ---------- */
 .th-addbox-line { display: flex; flex: 1; align-items: center; gap: var(--th-space-1); min-width: 0; }

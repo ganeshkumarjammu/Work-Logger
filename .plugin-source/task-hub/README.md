@@ -26,6 +26,13 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.29.0
+
+- **A flower when you finish,** in place of the coloured pieces. It opens on the card, and its open petals are the part of your day that's done. Petals drift down from your tick.
+- **The day's list done:** the full flower stands on the card and petals fall over the window.
+- **A step** gets one small blossom on its tick.
+- With *less motion* on, the flower still shows, without movement.
+
 ## What's new in 1.28.1
 
 - **A focus on a task no longer touches the Day Log.** The day's total is added up from the Focus Log. The Day Log is written only by *Plan tomorrow*.

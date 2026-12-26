@@ -206,6 +206,33 @@ body.theme-dark .modal .vk-box { border-color: color-mix(in srgb, var(--vk-frame
 body.theme-dark .modal:has(.vk-box) :is(input:not([type="checkbox"], [type="radio"]), textarea, select, .vk-choices-row label:not(:has(input:checked))) { background-color: var(--vk-field); color: var(--text-normal); }
 body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 
+/* ===== Something finished: a flower and petals ===== */
+.vk-air, .vk-cheer { --vk-rose: #df5f86; --vk-soft: #f5a8bf; --vk-gold: #eaa531; --vk-leaf: #86ad62; }
+.vk-air { position: fixed; inset: 0; z-index: var(--layer-notice, 60); overflow: hidden; pointer-events: none; perspective: 600px; }
+.vk-drift { position: absolute; top: -9px; left: -7px; width: 14px; height: 18px; border-radius: 90% 15% 80% 20% / 85% 20% 90% 15%; background: linear-gradient(150deg, color-mix(in srgb, var(--vk-tint) 45%, white), var(--vk-tint) 75%); }
+.vk-drift.is-rose { --vk-tint: var(--vk-rose); }
+.vk-drift.is-soft { --vk-tint: var(--vk-soft); }
+.vk-drift.is-gold { --vk-tint: var(--vk-gold); }
+.vk-drift.is-leaf { --vk-tint: var(--vk-leaf); width: 9px; }
+.vk-flower { display: block; width: 100%; height: 100%; overflow: visible; }
+.vk-petal, .vk-flower-middle { transform-origin: 50px 50px; }
+.vk-petal path { fill: var(--vk-rose); stroke: color-mix(in srgb, var(--vk-rose) 72%, black); stroke-width: 0.8; }
+.vk-petal path.is-light { fill: var(--vk-soft); stroke: none; }
+.vk-petal-shut { fill: color-mix(in srgb, var(--vk-rose) 10%, var(--background-primary)); stroke: color-mix(in srgb, var(--vk-rose) 45%, var(--background-primary)); stroke-width: 1.2; }
+.vk-flower-middle circle { fill: var(--vk-gold); stroke: color-mix(in srgb, var(--vk-gold) 70%, white); stroke-width: 2.5; }
+.vk-flower-middle path { fill: none; stroke: #4a2c05; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 28; }
+.vk-blossom { position: absolute; width: 46px; height: 46px; transform: translate(-50%, -50%); }
+.vk-cheer { position: fixed; top: 18%; left: 50%; z-index: var(--layer-notice, 60); display: flex; align-items: center; gap: var(--size-4-3); box-sizing: border-box; width: max-content; max-width: min(400px, calc(100vw - 32px)); padding: var(--size-4-2) var(--size-4-5) var(--size-4-2) var(--size-4-2); border: 1.5px solid color-mix(in srgb, var(--vk-gold) 60%, var(--background-primary)); border-radius: 22px; background: color-mix(in srgb, var(--vk-gold) 14%, var(--background-primary)); color: var(--text-normal); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2); transform: translate(-50%, 0); pointer-events: none; }
+.vk-cheer-flower { flex: none; width: 84px; height: 84px; }
+.vk-cheer-words { min-width: 0; }
+.vk-cheer-head { font-size: 1.25em; font-weight: var(--font-bold); line-height: 1.25; text-wrap: balance; }
+.vk-cheer-what { overflow-wrap: anywhere; }
+.vk-cheer-note { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+/* The full bloom stands on top of the card. */
+.vk-cheer.is-big { flex-direction: column; gap: var(--size-4-1); margin-top: 60px; padding: 0 var(--size-4-6) var(--size-4-4); text-align: center; }
+.is-big > .vk-cheer-flower { width: 140px; height: 140px; margin-top: -76px; }
+.is-big .vk-cheer-head { font-size: 1.5em; }
+
 /*
  * Task Hub. One rule: a box or a colour has to mean something.
  * Boxes: a card on the board, the one next task. Colours: status, the next step, a real warning.
@@ -480,11 +507,6 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 @keyframes th-rise { from { transform: translateY(8px) scale(0.98); opacity: 0; } }
 @keyframes th-pop { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .th-cheer, .th-undo.is-done { animation: none; } }
-.th-burst { position: fixed; inset: 0; z-index: var(--layer-notice, 60); overflow: hidden; pointer-events: none; }
-.th-burst > span { position: absolute; }
-.th-burst-bit { width: 10px; height: 10px; border-radius: 50%; }
-.th-burst-bit.is-long { width: 6px; height: 16px; border-radius: 3px; }
-.th-burst-ring { width: 32px; height: 32px; border: 3px solid var(--color-green); border-radius: 50%; transform: translate(-50%, -50%) scale(0); }
 .th-resting { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--th-space-1); margin-bottom: var(--th-space-3); font-size: var(--font-ui-small); color: var(--th-muted); }
 
 /* ---------- the current task, at the top ---------- */
@@ -900,21 +922,6 @@ body.is-phone:has(> .vk-banner.is-bottom) .th-root:not(.th-in-note) { padding-bo
   .th-year-part .th-progress { display: none; }
   .th-year-sum { justify-content: space-between; padding-inline: var(--th-space-2); }
 }
-
-/* ---------- something finished: the card ---------- */
-.th-cheer-card { position: fixed; top: 18%; left: 50%; z-index: var(--layer-notice, 60); display: flex; align-items: center; gap: var(--size-4-4); box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 32px)); padding: var(--size-4-4) var(--size-4-6) var(--size-4-4) var(--size-4-4); border-radius: 20px; background: color-mix(in srgb, var(--color-green) 14%, var(--background-primary)); color: var(--text-normal); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); transform: translate(-50%, 0); pointer-events: none; }
-.th-cheer-ring { flex: none; width: 64px; height: 64px; }
-.is-big > .th-cheer-ring { width: 84px; height: 84px; }
-.th-cheer-ring svg { display: block; width: 100%; height: 100%; }
-.th-cheer-ring circle { fill: none; stroke-width: 6; transform: rotate(-90deg); transform-origin: 50% 50%; }
-.th-cheer-ring .is-track { stroke: color-mix(in srgb, var(--color-green) 22%, var(--background-primary)); }
-.th-cheer-ring .is-fill { stroke: var(--color-green); stroke-linecap: round; }
-.th-cheer-ring path { fill: none; stroke: var(--color-green); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.th-cheer-words { min-width: 0; }
-.th-cheer-head { font-size: 1.3em; font-weight: var(--font-bold); line-height: 1.25; text-wrap: balance; }
-.is-big .th-cheer-head { font-size: 1.5em; }
-.th-cheer-what { overflow-wrap: anywhere; }
-.th-cheer-note { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 
 /* ---------- add a task: one framed box, so it reads as the place to write ---------- */
 .th-addbox-line { display: flex; flex: 1; align-items: center; gap: var(--th-space-1); min-width: 0; }

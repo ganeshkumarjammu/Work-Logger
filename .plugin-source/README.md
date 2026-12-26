@@ -1,7 +1,7 @@
 # Source of Task Hub and Day Logger
 
 - `task-hub/` and `focus-logger/` (Day Logger): strict TypeScript, no libraries in the built file.
-- `shared/`: code both use. Keep the three folders side by side.
+- `shared/`: code both use. Keep the three folders side by side. Work OS Logger uses `bloom.ts` (the flower) from here too.
 
 ```
 cd task-hub          # or focus-logger

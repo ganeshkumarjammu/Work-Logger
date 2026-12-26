@@ -134,7 +134,8 @@ export interface TaskRow {
   due: string | null;
   priority: PriorityId | null;
   done: boolean;
-  onToggle: () => void;
+  /** `at` is where the tick is on the screen. */
+  onToggle: (at: DOMRect) => void;
   onOpen: () => void;
 }
 
@@ -200,7 +201,7 @@ export function renderTaskList(root: HTMLElement, today: string, sections: { tit
         cb.setAttribute("aria-label", `Mark "${r.title}" ${r.done ? "not done" : "done"}`);
         cb.addEventListener("click", (e) => {
           e.preventDefault();
-          r.onToggle();
+          r.onToggle(cb.getBoundingClientRect());
         });
         const pr = PRIORITIES.find((p) => p.id === r.priority);
         if (pr) {

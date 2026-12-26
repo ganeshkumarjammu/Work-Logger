@@ -1,7 +1,8 @@
 import { Keymap, Notice, moment, setIcon } from "obsidian";
 import type TaskHubPlugin from "./main";
 import { dateButton, dayChip } from "./date-pick";
-import { burst, cheer, tickPlace } from "./celebrate";
+import { blossom, cheer } from "../../shared/bloom";
+import { tickPlace } from "./celebrate";
 import { belongs, whatOf } from "./diary";
 import { kindIcon } from "./focus-modals";
 import { todayTasks } from "./insight";
@@ -227,8 +228,8 @@ export function renderSteps(parent: HTMLElement, host: PaneHost, task: Task, nod
     const minutes = stepMinutes(host, task, name);
     if (minutes > 0) row.createSpan({ cls: "th-tag", text: formatEst(minutes) });
     cb.addEventListener("change", () => {
-      // A step is a small win: a few pieces, and no card in the way of the next one.
-      if (cb.checked && host.plugin.settings.celebrate) burst(cb.ownerDocument, cb.getBoundingClientRect(), false);
+      // A step is a small win: one blossom, and no card in the way of the next one.
+      if (cb.checked && host.plugin.settings.celebrate) blossom(cb.ownerDocument, cb.getBoundingClientRect());
       void host.plugin.writer.setSubtaskStatus(path, n.line, n.raw, cb.checked ? "done" : "open");
     });
     if (n.children.length > 0) renderSteps(li, host, task, n.children, name);

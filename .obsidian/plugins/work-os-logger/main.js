@@ -18,7 +18,7 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/main.ts
+// .obsidian/plugins/work-os-logger/src/main.ts
 var main_exports = {};
 __export(main_exports, {
   TIMER_EVENT: () => TIMER_EVENT,
@@ -27,7 +27,7 @@ __export(main_exports, {
 module.exports = __toCommonJS(main_exports);
 var import_obsidian2 = require("obsidian");
 
-// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/core.ts
+// .obsidian/plugins/work-os-logger/src/core.ts
 var KINDS = [
   { id: "work", emoji: "\u{1F528}", label: "Doing the work" },
   { id: "learn", emoji: "\u{1F4DA}", label: "Learning / research" },
@@ -575,7 +575,7 @@ function leadingTime(text, now) {
   return { time: `${String(h2).padStart(2, "0")}:${String(min).padStart(2, "0")}`, rest: m[4].trim() };
 }
 
-// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/focus.ts
+// .obsidian/plugins/work-os-logger/src/focus.ts
 var import_obsidian = require("obsidian");
 var CHECK_IN_CHOICES = [0, 10, 15, 20, 25, 30, 45, 60];
 var PRAISE = [
@@ -699,7 +699,115 @@ var FocusCheckModal = class extends import_obsidian.Modal {
   }
 };
 
-// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/ui.ts
+// .plugin-source/shared/bloom.ts
+var PETALS = 10;
+var OPEN = "cubic-bezier(0.34, 1.56, 0.64, 1)";
+var SETTLE = "cubic-bezier(0.16, 1, 0.3, 1)";
+var TINTS = ["rose", "soft", "rose", "gold", "soft", "leaf"];
+function petalsFor(share) {
+  if (share >= 1) return PETALS;
+  return share <= 0 ? 0 : Math.min(PETALS - 1, Math.max(1, Math.round(share * PETALS)));
+}
+var isStill = (win) => win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var between = (a, b) => a + Math.random() * (b - a);
+function flower(parent, count, had, open, still) {
+  const svg = parent.createSvg("svg", { cls: "vk-flower", attr: { viewBox: "0 0 100 100" } });
+  const w = count > 6 ? 17 : 27;
+  const shape = `M50 50C${50 - w} 40 ${52 - w} 16 50 4C${48 + w} 16 ${50 + w} 40 50 50Z`;
+  for (let i = open; i < count; i++) svg.createSvg("path", { cls: "vk-petal-shut", attr: { d: shape, transform: `rotate(${i * 360 / count} 50 50)` } });
+  for (let i = 0; i < open; i++) {
+    const petal = svg.createSvg("g", { attr: { transform: `rotate(${i * 360 / count} 50 50)` } }).createSvg("g", { cls: "vk-petal" });
+    petal.createSvg("path", { attr: { d: shape } });
+    petal.createSvg("path", { cls: "is-light", attr: { d: "M50 46C44 36 45 22 50 13C55 22 56 36 50 46Z" } });
+    if (still || i < had) continue;
+    petal.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 520, delay: 160 + (i - had) * 60, easing: OPEN, fill: "backwards" });
+  }
+  const middle = svg.createSvg("g", { cls: "vk-flower-middle" });
+  middle.createSvg("circle", { attr: { cx: 50, cy: 50, r: count > 6 ? 17 : 14 } });
+  const tick = middle.createSvg("path", { attr: { d: "M42 51l6 6 11-13" } });
+  if (still) return;
+  middle.animate([{ transform: "scale(0.3)" }, { transform: "scale(1)" }], { duration: 420, easing: OPEN });
+  tick.animate([{ strokeDashoffset: 28 }, { strokeDashoffset: 0 }], { duration: 320, delay: 200, easing: "ease-out", fill: "backwards" });
+}
+function drift(layer, i, path, duration, delay) {
+  const p = layer.createSpan({ cls: `vk-drift is-${TINTS[i % TINTS.length] ?? "rose"}` });
+  const size = between(0.75, 1.3);
+  const turn = between(0, 360);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  p.animate(path.map(([x, y], n) => ({
+    transform: `translate(${Math.round(x)}px, ${Math.round(y)}px) rotate(${Math.round(turn + side * n * 55)}deg) rotateX(${n * 70}deg) scale(${n === 0 ? 0.3 : size})`,
+    opacity: n === path.length - 1 ? 0 : 1,
+    easing: n === 0 ? SETTLE : "ease-in-out"
+  })), { duration, delay, fill: "both" });
+}
+function lift(layer, x, y, count, reach) {
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI * ((i + Math.random()) / count);
+    const far = reach * between(0.45, 1);
+    const [px, py] = [x + Math.cos(angle) * far, y + Math.sin(angle) * far * 0.8];
+    const sway = between(10, 26) * (i % 2 === 0 ? 1 : -1);
+    const fall = reach * between(0.35, 0.6);
+    drift(layer, i, [[x, y], [px, py], [px + sway, py + fall], [px - sway, py + fall * 2], [px + sway * 0.5, py + fall * 3]], between(2e3, 2800), between(0, 120));
+  }
+}
+function shower(layer, wide, high) {
+  const count = Math.round(Math.min(44, Math.max(20, wide / 26)));
+  for (let i = 0; i < count; i++) {
+    const x = (i + Math.random()) / count * wide;
+    const sway = between(20, 60) * (i % 2 === 0 ? 1 : -1);
+    const end = high * between(0.6, 1);
+    drift(layer, i, [0, 1, 2, 3, 4].map((n) => [x + (n % 2 === 0 ? 0 : sway), -30 + end * n / 4]), between(2800, 4e3), between(0, 700));
+  }
+}
+function air(doc, forMs) {
+  const layer = doc.body.createDiv({ cls: "vk-air", attr: { "aria-hidden": "true" } });
+  doc.defaultView?.setTimeout(() => layer.remove(), forMs);
+  return layer;
+}
+function blossom(doc, at) {
+  const win = doc.defaultView;
+  if (!win) return;
+  win.navigator.vibrate?.(15);
+  const still = isStill(win);
+  const layer = air(doc, still ? 900 : 2900);
+  const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
+  const el = layer.createDiv({ cls: "vk-blossom" });
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  flower(el, 6, 0, 6, still);
+  if (still) return;
+  el.animate([{ transform: "translate(-50%, -50%) rotate(-40deg)", opacity: 1, easing: SETTLE }, { transform: "translate(-50%, -50%) rotate(0)", opacity: 1, offset: 0.72, easing: "ease-in" }, { transform: "translate(-50%, -80%) scale(0.8)", opacity: 0 }], { duration: 1500, fill: "forwards" });
+  lift(layer, x, y, 6, 60);
+}
+var current = null;
+function cheer(doc, at, c) {
+  const win = doc.defaultView;
+  if (!win) return;
+  current?.remove();
+  const still = isStill(win);
+  const card = doc.body.createDiv({ cls: `vk-cheer${c.big ? " is-big" : ""}`, attr: { "aria-hidden": "true" } });
+  current = card;
+  const open = petalsFor(c.to);
+  flower(card.createDiv({ cls: "vk-cheer-flower" }), PETALS, Math.max(0, Math.min(petalsFor(c.from), open - 1)), open, still);
+  const words = card.createDiv({ cls: "vk-cheer-words" });
+  words.createDiv({ cls: "vk-cheer-head", text: c.head });
+  words.createDiv({ cls: "vk-cheer-what", text: c.what });
+  if (c.note) words.createDiv({ cls: "vk-cheer-note", text: c.note });
+  win.navigator.vibrate?.(c.big ? [20, 60, 20] : 15);
+  if (!still) {
+    card.animate([{ transform: "translate(-50%, 20px) scale(0.92)", opacity: 0 }, { transform: "translate(-50%, 0) scale(1)", opacity: 1 }], { duration: 420, easing: SETTLE });
+    const layer = air(doc, 5e3);
+    const from = at ?? card.getBoundingClientRect();
+    lift(layer, from.left + from.width / 2, from.top + from.height / 2, c.big ? 18 : 14, c.big ? 170 : 120);
+    if (c.big) shower(layer, win.innerWidth, win.innerHeight);
+  }
+  win.setTimeout(() => {
+    if (still) card.remove();
+    else card.animate([{ opacity: 1 }, { opacity: 0, transform: "translate(-50%, 12px)" }], { duration: 220, easing: "ease-in", fill: "forwards" }).addEventListener("finish", () => card.remove());
+  }, c.big ? 4200 : 2800);
+}
+
+// .obsidian/plugins/work-os-logger/src/ui.ts
 function h(parent, tag, cls, text) {
   const el = parent.ownerDocument.createElement(tag);
   if (cls) el.className = cls;
@@ -854,7 +962,7 @@ function renderTaskList(root, today, sections, footer, filter) {
         cb.setAttribute("aria-label", `Mark "${r.title}" ${r.done ? "not done" : "done"}`);
         cb.addEventListener("click", (e) => {
           e.preventDefault();
-          r.onToggle();
+          r.onToggle(cb.getBoundingClientRect());
         });
         const pr = PRIORITIES.find((p) => p.id === r.priority);
         if (pr) {
@@ -1199,9 +1307,10 @@ function renderJot(root, s, onSubmit, attachPicker) {
   return text;
 }
 
-// ../../../../../../../../../../x05_Projects/06_Programming/WorkOS-Vault/.obsidian/plugins/work-os-logger/src/main.ts
+// .obsidian/plugins/work-os-logger/src/main.ts
 var TIMER_EVENT = "work-os:timer";
 var withIntent = (what, intent) => [what, intent ? `\u{1F3AF} ${intent}` : ""].filter(Boolean).join(" \xB7 ");
+var asWords = (name) => name.replace(/_/g, " ");
 var timerKey = (t) => [t.path, t.start, t.kind, t.activity ?? "", t.label ?? "", t.target ?? 0, t.intent ?? ""].join("|");
 var DEFAULT_FOLDERS = {
   daily: "02_Journal/Daily",
@@ -1317,7 +1426,8 @@ var DEFAULTS = {
   jotWriteTo: "both",
   quickUnder: "log",
   checkInMins: 15,
-  focusBanner: true
+  focusBanner: true,
+  celebrate: true
 };
 var FALLBACK = {
   Inbox: `# Inbox
@@ -1753,11 +1863,11 @@ var WorkOSLogger = class extends import_obsidian2.Plugin {
         await this.loadRunning();
         await this.requestStop(false);
       },
-      /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). */
+      /** Finishes a task note, the same as Menu → D (stops its timer, ticks its boxes, counts it for the week). Without the flower: the plugin that asked shows its own. */
       finish: async (path) => {
         const f = this.file(path);
         if (!f || this.fm(f).type !== "task") return false;
-        await this.finishTaskFile(f);
+        await this.finishTaskFile(f, null, false);
         return true;
       },
       /** Makes a task note from the Task Note template, the same as Menu → T, without opening it or starting a timer. */
@@ -1951,7 +2061,7 @@ Click here to move them all into ${F.daily}.`, 0);
           due: fm.due ? String(fm.due).slice(0, 10) : null,
           priority: parsePriority(fm.priority),
           done: false,
-          onToggle: () => void this.finishTaskFile(f),
+          onToggle: (at) => void this.finishTaskFile(f, at),
           onOpen: () => void this.openFile(f)
         };
         if (keep(row)) {
@@ -1975,7 +2085,7 @@ Click here to move them all into ${F.daily}.`, 0);
           due: dueOf(it.text),
           priority: priorityOfText(it.text),
           done: false,
-          onToggle: () => void this.toggleCheckbox(f, it.line, it.text),
+          onToggle: (at) => void this.toggleCheckbox(f, it.line, it.text, at),
           onOpen: () => void this.openAt(f, it.line)
         };
         if (keep(row)) rows.push(row);
@@ -1999,7 +2109,7 @@ Click here to move them all into ${F.daily}.`, 0);
       { title: "Checkboxes in your notes", empty: dated ? "No checkboxes with a \u{1F4C5} date in this range." : "No open checkboxes anywhere.", groups: noteGroups.map((g) => g.group) }
     ];
   }
-  async toggleCheckbox(file, line, text) {
+  async toggleCheckbox(file, line, text, at) {
     let ok = false;
     await this.edit(file, (c) => {
       const next = setCheckbox(c, line, text, true);
@@ -2007,6 +2117,7 @@ Click here to move them all into ${F.daily}.`, 0);
       ok = true;
       return next;
     });
+    if (ok && this.store.settings.celebrate) blossom(activeDocument, at);
     new import_obsidian2.Notice(ok ? `\u2714 Ticked in ${file.basename}: ${plainText(text)}` : "That line was changed meanwhile, so nothing was ticked. The list has been refreshed.");
     await this.paintTaskLists();
   }
@@ -2918,7 +3029,7 @@ Stop now (S) to save it, or keep going.`, 15e3);
       new import_obsidian2.Notice("Less than a minute, so nothing was saved.");
       return;
     }
-    await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false);
+    this.reward(await this.logSession({ path: file.path, title: file.basename, start: at(v.start), kind, activity, label: v.text }, mins, "", false));
   }
   /**
    * Starts timing a note. With ask, a "What are you doing?" box follows; the clock already runs from the moment
@@ -3090,8 +3201,8 @@ When you stop, you'll be asked if you got there.`, 6e3);
   /** Switch to another task right now; stopping it later offers to go back to what you were doing. */
   urgentTask() {
     const NEW = "\u2795 New task (type a name)";
-    const current = this.running?.path;
-    const tasks = this.openTasks().filter((f) => f.path !== current);
+    const current2 = this.running?.path;
+    const tasks = this.openTasks().filter((f) => f.path !== current2);
     new PickModal(this.app, [NEW, ...tasks], (x) => typeof x === "string" ? x : x.basename, "Switch to which task?", (pick2) => {
       if (typeof pick2 !== "string") {
         void this.switchTo(pick2);
@@ -3253,7 +3364,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
       if (!opts.quiet) new import_obsidian2.Notice("Less than 15 seconds. Nothing logged.");
       return;
     }
-    await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true);
+    this.reward(await this.logSession(r, mins, opts.note ?? "", !!opts.quiet, opts.mark ?? "", true));
   }
   /** Menu → E: log the step that just ended, keep the clock going, ask what comes next. */
   async stepDone() {
@@ -3285,10 +3396,14 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
       new import_obsidian2.Notice("Less than 15 seconds since this step started, so nothing was logged. The timer keeps going.", 8e3);
       return false;
     }
+    const s = this.store.settings;
     const doLog = async (m) => {
       const next = { ...r, start: endAt, label: "" };
       await this.setRunning(next, this.paused, this.pin, "keep");
-      if (m !== null) await this.logSession({ ...r, start: endAt - m * 6e4 }, m, "", false, "", true);
+      if (m !== null && await this.logSession({ ...r, start: endAt - m * 6e4 }, m, "", false, "", true) && s.celebrate) {
+        const at = this.bannerEl?.getBoundingClientRect();
+        if (at) blossom(activeDocument, new DOMRect(at.left, at.top, 32, at.height));
+      }
       await this.safeLines("next step", () => this.writeRunningLines(next));
     };
     if (mins > this.store.settings.capMins) {
@@ -3335,6 +3450,10 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     this.dayCache.delete(daily.path);
   }
   /** With replaceRunning, the finished line takes the place of the timer's running line (added at start). */
+  reward(c) {
+    if (c && this.store.settings.celebrate) cheer(activeDocument, null, c);
+  }
+  /** Returns the card for a session worth one: not an interruption, not one you called distracted, not a silent save. */
   async logSession(r, mins, rawNote, quiet, mark = "", replaceRunning = false) {
     const start = new Date(r.start);
     const end = new Date(r.start + mins * 6e4);
@@ -3379,22 +3498,34 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     } catch (e) {
       console.error("Work OS Logger: writing log", e);
       new import_obsidian2.Notice("Logger: could not write the time into a note. Nothing was counted. Try again.", 1e4);
-      return;
+      return null;
     }
     s.lastLog = { date, mins, title, taskPath, taskLine, dailyPath: dailyAt, dailyLine: toDaily ? dailyLine : "" };
     await this.save();
     const days = await this.refreshAll();
-    if (quiet) return;
+    if (quiet) return null;
     const goal = s.settings.dailyGoalMins;
     const dayBefore = before[date]?.total ?? 0;
     const dayNow = days[date]?.total ?? 0;
     const st = streak(days, this.today(), s.settings.skipWeekends);
-    const lines = [`\u2714 ${fmtDur(mins)} logged \xB7 ${title}`, `Today ${fmtDur(dayNow)} of ${fmtDur(goal)} \xB7 \u{1F525} ${st}-day streak`];
-    if (dayBefore < goal && dayNow >= goal) lines.push("\u{1F3AF} Daily goal reached!");
+    const reached = dayBefore < goal && dayNow >= goal;
+    const sofar = `${fmtDur(dayNow)} of ${fmtDur(goal)} today \xB7 \u{1F525} ${st}-day streak`;
+    const card = k.id === "interrupt" || mark === "\u{1F635}" ? null : {
+      head: reached ? "Daily goal reached!" : `${fmtDur(mins)} ${k.id === "work" || k.id === "learn" ? "focused" : "logged"}`,
+      what: `${reached ? `${fmtDur(mins)} \xB7 ` : ""}${r.label || asWords(title)}`,
+      note: sofar,
+      from: goal > 0 ? dayBefore / goal : 0,
+      to: goal > 0 ? dayNow / goal : 1,
+      big: reached
+    };
+    const lines = [`\u2714 ${fmtDur(mins)} \xB7 ${k.emoji} ${what || k.label} \xB7 ${title}${tail}`];
+    if (!card || !s.settings.celebrate) {
+      lines.push(sofar);
+      if (reached) lines.push("\u{1F3AF} Daily goal reached!");
+    }
     const lvBefore = level(totalAll(before)).level;
     const lvNow = level(totalAll(days)).level;
     if (lvNow > lvBefore) lines.push(`\u2B06 Level ${lvNow}!`);
-    lines[0] = `\u2714 ${fmtDur(mins)} \xB7 ${k.emoji} ${what || k.label} \xB7 ${title}${tail}`;
     if (mark) {
       const daily = this.file(dailyAt);
       const c = daily ? countOutcomes(await this.app.vault.read(daily), this.logHeadings()) : {};
@@ -3406,6 +3537,7 @@ Menu \u2192 C (or the pause button) continues it.`, 8e3);
     );
     if (file && taskPath) this.noticeOpening(lines.join("\n"), file, taskLine);
     else this.noticeOpening(lines.join("\n"), await this.ensureDaily(date), dailyLine);
+    return card;
   }
   async undoLast() {
     const l = this.store.lastLog;
@@ -3609,7 +3741,8 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
     }
     await this.finishTaskFile(file);
   }
-  async finishTaskFile(file) {
+  /** `at` is the tick you made, where the petals start. */
+  async finishTaskFile(file, at = null, flower2 = this.store.settings.celebrate) {
     if (this.running?.path === file.path) await this.stopTimer({ quiet: true });
     if (this.pin?.path === file.path) {
       await this.setRunning(this.running, this.paused, null);
@@ -3633,9 +3766,27 @@ Still timing "${this.running.title}".` : ""}`, file, null, 7e3);
     let weekDone = 0;
     for (const [d, v] of Object.entries(days)) if (d >= ws) weekDone += v.done.length;
     if (!days[date]?.done.includes(name)) weekDone += 1;
+    const week = `${weekDone} task${weekDone === 1 ? "" : "s"} finished this week`;
+    if (flower2) cheer(activeDocument, at, this.finishCheer(file, week));
     new import_obsidian2.Notice(`\u2705 Finished: ${name}
-${weekDone} task${weekDone === 1 ? "" : "s"} finished this week.
-Last step: fill "Explain it" (5 short lines).`, 8e3);
+${flower2 ? "" : `${week}.
+`}Last step: fill "Explain it" (5 short lines).`, 8e3);
+  }
+  /** The petals are the project's finished tasks. A task with no project, or alone in it, is a whole flower. */
+  finishCheer(file, week) {
+    const project = this.projectOf(file);
+    const all = project === null ? [] : this.app.vault.getMarkdownFiles().filter((f) => !f.path.startsWith(F.templates + "/") && this.fm(f).type === "task" && this.projectOf(f) === project);
+    if (all.length < 2) return { head: "Task finished", what: asWords(file.basename), note: week, from: 0, to: 1, big: false };
+    const done = all.filter((f) => f.path === file.path || this.fm(f).status === "done").length;
+    const last = done === all.length;
+    return {
+      head: last ? `All ${done} tasks done!` : `${done} of ${all.length} done`,
+      what: asWords(file.basename),
+      note: `${asWords(project ?? "")} \xB7 ${week}`,
+      from: (done - 1) / all.length,
+      to: done / all.length,
+      big: last
+    };
   }
   // ---------- meetings ----------
   startMeeting() {
@@ -3936,6 +4087,12 @@ var LoggerSettings = class extends import_obsidian2.PluginSettingTab {
         await changed();
       })
     );
+    new import_obsidian2.Setting(containerEl).setName("Celebrate finished work").setDesc("A flower opens when you finish a task or save time. Its petals are the project's finished tasks, or how much of your daily goal is done. Petals fall when all of it is.").addToggle(
+      (t) => t.setValue(s.celebrate).onChange(async (v) => {
+        s.celebrate = v;
+        await changed();
+      })
+    ).addButton((b) => b.setButtonText("Show me").onClick(() => cheer(containerEl.ownerDocument, b.buttonEl.getBoundingClientRect(), { head: "3 of 5 done", what: "This is what finishing a task looks like", note: "Project \xB7 4 tasks finished this week", from: 0.4, to: 0.6, big: false })));
     new import_obsidian2.Setting(containerEl).setName("Weekends do not break the streak").addToggle(
       (t) => t.setValue(s.skipWeekends).onChange(async (v) => {
         s.skipWeekends = v;
