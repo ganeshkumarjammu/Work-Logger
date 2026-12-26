@@ -5,7 +5,7 @@ import { bare, nameOf, stamp, stampMs, whatOf, type FocusSession } from "./diary
 import { runLabel, type FocusRun } from "./focus";
 import type TaskHubPlugin from "./main";
 import { cleanFieldText, type Task, type Undo } from "./model";
-import { changeDaily, changeTask, dailyLine, finishedLine, linkRitualLine, removeFinished, taskLine, tickRitual, withHeadingOnTop, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
+import { changeDaily, changeTask, dailyLine, finishedLine, linkRitualLine, removeFinished, taskLine, tickInNote, tickRitual, withHeadingOnTop, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
 import { formatEst } from "./parse";
 
 /**
@@ -70,9 +70,10 @@ export class Recorder {
     if (file) await this.app.vault.process(file, fn);
   }
 
-  /** Only a task with its own note keeps a log inside it. */
+  /** Only a task with its own note, or a routine, keeps a log inside it. */
   private taskFile(e: Entry, path: string | null): TFile | null {
-    return e.kind === "note" && this.plugin.settings.timeInTaskNotes ? this.file(path) : null;
+    if (!this.plugin.settings.timeInTaskNotes) return null;
+    return e.kind === "ritual" ? this.plugin.ritualNotes.find(e.title) : e.kind === "note" ? this.file(path) : null;
   }
 
   private async inTask(file: TFile, fn: (text: string) => string): Promise<void> {
@@ -101,6 +102,8 @@ export class Recorder {
 
   private summary(text: string, file: TFile, why: string | null, legacy: number): string {
     const s = this.plugin.settings;
+    // A routine's note already says why, and Practice keeps its totals.
+    if (!this.plugin.index.tasks().some((t) => t.kind === "note" && t.path === file.path)) return text;
     const n = this.mine(file.path).length;
     const now = this.plugin.focus.run;
     const live = now !== null && now.path === file.path && now.pausedAt === null ? now : null;
@@ -217,6 +220,11 @@ export class Recorder {
     const timed = this.plugin.focusLog.sessions.some((s) => s.ritual && s.name === name && s.start.startsWith(now.slice(0, 10)));
     if (timed && minutes > 0) return;
     void this.run("the routine", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes)));
+    void this.run("the routine's note", async () => {
+      const { timeInTaskNotes, taskLogHeading } = this.plugin.settings;
+      const file = timeInTaskNotes ? this.plugin.ritualNotes.find(name) : null;
+      if (file) await this.app.vault.process(file, (text) => tickInNote(text, taskLogHeading, now.slice(0, 10), now.slice(11), minutes));
+    });
   }
 
   /** Your words live in the routine's own note; the day only points to them. */

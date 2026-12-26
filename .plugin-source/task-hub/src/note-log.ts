@@ -146,6 +146,17 @@ export function tickRitual(text: string, heading: string, clock: string, name: s
 
 // ---------- inside the task's own note ----------
 
+/** In a routine's own note: "- 2026-12-26 06:30 ✓ 10m", one a day, for a day it was ticked and not timed. 0 takes it out. */
+export function tickInNote(text: string, heading: string, day: string, clock: string, minutes: number): string {
+  const old = text.split(/\r?\n/).find((l) => l.startsWith(`- ${day} `) && /^- \S+ \d{2}:\d{2} ✓ /.test(l));
+  if (old !== undefined) {
+    // Words you added after the time stay.
+    const rest = old.replace(/^- \S+ \d{2}:\d{2} ✓ (?:\d+h(?: \d+m)?|\d+m)/, "");
+    return replaceLine(text, old, minutes > 0 ? `- ${day} ${old.slice(13, 18)} ✓ ${formatEst(minutes)}${rest}` : null) ?? text;
+  }
+  return minutes > 0 ? insertUnderHeading(text, heading, `- ${day} ${clock} ✓ ${formatEst(minutes)}`, "auto-newest") : text;
+}
+
 const span = (e: Entry): string =>
   e.end === null ? "now" : `${e.end.slice(0, 10) === e.start.slice(0, 10) ? e.end.slice(11) : e.end} · ${formatEst(e.minutes)}`;
 

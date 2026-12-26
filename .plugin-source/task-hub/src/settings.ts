@@ -414,7 +414,7 @@ export class TaskHubSettingTab extends PluginSettingTab {
 
     // ---------- 5. Written: the task ----------
     const task = this.group("Written in the task", "The log inside a task note, and the fields kept on every task");
-    toggle(task, "Keep a log in task notes", "Every session with its start, end, time and what you did.", s.timeInTaskNotes, (v) => ({ timeInTaskNotes: v }));
+    toggle(task, "Keep a log in task and routine notes", "Every session with its start, end, time and what you did.", s.timeInTaskNotes, (v) => ({ timeInTaskNotes: v }));
     this.heading(task, "Name of the log", "The heading its lines go under, such as “Time log” or “Work log”.", s.taskLogHeading, [], (v) => save({ taskLogHeading: v }), DEFAULT_SETTINGS.taskLogHeading);
     pick(task, "Where the log goes", "For notes that don't have the heading yet. Move the heading yourself and it stays where you put it.", s.taskLogPlace, [["bottom", "At the end"], ["top", "Under the title"]], (v) => ({ taskLogPlace: v }));
     pick(task, "Purpose and total time", "Two lines, always up to date.", s.summaryPlace, [["top", "Under the title"], ["list", "Above the log"], ["off", "Don't write them"]], (v) => ({ summaryPlace: v }));

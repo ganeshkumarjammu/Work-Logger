@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.23.0
+
+- **Every time you do a routine it's added to the routine's own note too,** under *Time log*: start and end when you used the timer, or the time and length when you ticked it. The daily note gets its line as before. Undo takes both out.
+
 ## What's new in 1.22.0
 
 - **Rituals are now called routines,** on every screen and in new lines. Lines and notes that still say *ritual* are read as before, and your settings stay.

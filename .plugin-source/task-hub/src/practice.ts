@@ -106,9 +106,9 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
     const doc = ul.ownerDocument;
     void host.act(minutes === 0 ? `Not done today: ${p.name}` : `${p.name}: ${formatEst(minutes)} today`, async (): Promise<Undo> => {
       await store.edit((text) => setSession(text, { date: today, name: p.name, minutes }));
+      if (minutes > 0) await host.plugin.ritualNotes.ready(p);
       host.plugin.record.ticked(p.name, minutes);
       if (minutes > 0) {
-        await host.plugin.ritualNotes.ready(p);
         await host.plugin.ritualNotes.relink(p.name, today);
       }
       return async () => {

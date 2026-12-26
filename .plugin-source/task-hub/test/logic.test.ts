@@ -15,7 +15,7 @@ import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parse
 
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
-import { changeDaily, changeTask, dailyLine, finishedLine, removeFinished, taskLine, linkRitualLine, tickRitual, withDayNote, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { changeDaily, changeTask, dailyLine, finishedLine, removeFinished, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -306,6 +306,18 @@ test("lines written when routines were called rituals still work", () => {
   const s = focus({ name: "Exercise", ritual: true, note: null });
   assert.deepEqual(parseFocusLog(formatFocus(s).replace(" · routine", " · ritual")), [s]);
   assert.equal(formatFocus(s).includes(" · routine"), true);
+});
+
+test("a routine's own note lists the days it was ticked, once each, and keeps your words", () => {
+  const note = "# Walk\n\n## Notes\n\n### 2026-12-25\n\ncold\n";
+  const one = tickInNote(note, "## Time log", "2026-12-25", "06:30", 15);
+  assert.ok(one.endsWith("cold\n\n## Time log\n- 2026-12-25 06:30 ✓ 15m\n"));
+  const two = tickInNote(one, "## Time log", "2026-12-26", "07:00", 60);
+  assert.ok(two.includes("## Time log\n- 2026-12-26 07:00 ✓ 1h\n- 2026-12-25 06:30 ✓ 15m"));
+  const said = two.replace("✓ 1h", "✓ 1h with a friend");
+  assert.ok(tickInNote(said, "## Time log", "2026-12-26", "09:00", 80).includes("- 2026-12-26 07:00 ✓ 1h 20m with a friend\n"));
+  assert.equal(tickInNote(two, "## Time log", "2026-12-26", "09:00", 0), one);
+  assert.equal(tickInNote(note, "## Time log", "2026-12-26", "09:00", 0), note);
 });
 
 test("a weekly ritual is due from its day until done, and is one promise a week", () => {

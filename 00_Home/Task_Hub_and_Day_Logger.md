@@ -17,12 +17,12 @@ Two add-ons that work beside Work OS Logger. They need no internet and no accoun
 - Task notes keep the Work OS words: `todo`, `doing`, `done`, `est_mins`, `actual_mins`.
 - Quick tasks go to [[Tasks]] under *Next (this week)*.
 - The *Shutdown* list and learning notes are routine, so they aren't shown as tasks.
-- Their own records are made the first time they're needed: `Focus_Log` and `Day_Log` in `02_Journal`, `Practice` in `08_Growth`. Each routine gets its own note in `08_Growth/Routines`.
+- Their own records are made the first time they're needed: `Focus_Log` and `Day_Log` in `02_Journal`, `Practice` in `08_Growth`. Each routine gets its own note in `08_Growth/Routines`, with a line every time you do it.
 
 ## Install them in another vault
 
 **One at a time, by hand** (computer or phone):
-1. Get the zip from `.workos-update/plugins/`: `task-hub-1.22.0.zip` or `focus-logger-2.5.0.zip` (that one is Day Logger). On a computer you may have to show hidden folders; on GitHub it's just a folder.
+1. Get the zip from `.workos-update/plugins/`: `task-hub-1.23.0.zip` or `focus-logger-2.5.0.zip` (that one is Day Logger). On a computer you may have to show hidden folders; on GitHub it's just a folder.
 2. In your vault, open `.obsidian/plugins/` (make `plugins` if it isn't there). Make a folder named exactly `task-hub` or `focus-logger`, and unzip into it. `main.js` must be directly inside.
 3. Restart Obsidian. Settings → **Community plugins** → turn them on → switch on **Task Hub** or **Day Logger**.
 
