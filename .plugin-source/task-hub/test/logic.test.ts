@@ -351,6 +351,29 @@ test("a routine's note sums up its days, consistency and time, and leaves your w
   assert.equal(withRoutineSummary(one.replaceAll("\n", "\r\n"), ["- **Days:** 2"]).includes("\r\n- **Days:** 2\r\n\r\n## Notes"), true);
 });
 
+test("a routine's name links to its note in the daily note, and lines from before are finished in the new form", () => {
+  const e = (over: Partial<Entry> = {}): Entry => ({ start: "2026-12-26 16:11", end: null, minutes: 0, what: "Check balances", title: "Finance", link: "[[Finance]]", kind: "ritual", ...over });
+  const done = { end: "2026-12-26 16:31", minutes: 20 };
+  const head = "## Log\n";
+  assert.equal(dailyLine(e(done)), "- 16:11-16:31 [[Finance]] › **Check balances** _20 min_ (routine)");
+  assert.equal(dailyLine(e({ ...done, what: "" })), "- 16:11-16:31 **[[Finance]]** _20 min_ (routine)");
+  for (const what of ["Check balances", ""]) {
+    const [a, b] = [e({ what }), e({ what, ...done })];
+    const want = { text: `${head}${dailyLine(b)} my words\n`, result: "changed" };
+    assert.deepEqual(changeDaily(`${head}${dailyLine(a)} my words\n`, a, b), want);
+    // Started before the update, stopped after it.
+    assert.deepEqual(changeDaily(`${head}${dailyLine({ ...a, link: "" })} my words\n`, a, b), want);
+    assert.deepEqual(changeDaily(`${head}${dailyLine(a)}\n`, a, null).text, head);
+  }
+  // Said only at the end what was done.
+  assert.equal(changeDaily(head + dailyLine(e({ what: "" })), e({ what: "" }), e()).text, head + dailyLine(e()));
+  const tick = tickRitual(head, "## Log", "06:30", "Walk", 10, "[[Walk]]");
+  assert.equal(tick, "## Log\n- 06:30 ✓ [[Walk]] _10 min_ (routine)\n");
+  assert.equal(tickRitual(tick, "## Log", "07:00", "Walk", 0, "[[Walk]]"), head);
+  assert.equal(tickRitual(tickRitual(head, "## Log", "06:30", "Walk", 10), "## Log", "07:00", "Walk", 20, "[[Walk]]"), tick.replace("10 min", "20 min"));
+  for (const l of [tick, head + dailyLine(e({ ...done, title: "Walk", link: "[[Walk]]" })), head + dailyLine(e({ ...done, what: "", title: "Walk", link: "[[Walk]]" }))]) assert.ok(linkRitualLine(l, "Walk", "[[Walk#d|note]]", "[[Walk]]").trimEnd().endsWith("(routine) · [[Walk#d|note]]"), l);
+});
+
 test("a weekly ritual is due from its day until done, and is one promise a week", () => {
   // 2026-12-20 and 27 are Sundays.
   const p: Practice = { name: "Finance check", kind: "Craft", minutes: 20, from: "2026-12-10", to: "9999-12-31", goal: 3, schedule: { kind: "week", days: [0] }, why: "Know where I stand" };

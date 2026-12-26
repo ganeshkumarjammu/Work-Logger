@@ -32,9 +32,12 @@ const DURATION = String.raw`(?:running|\d+ min|\d+h \d{2}m)`;
 
 /** The part of a daily line that says what it was. Used to write a line and to find it again. */
 function dailyBody(e: Entry): string {
-  if (e.kind === "note" && e.link) return e.what ? `${e.link} › **${e.what}**` : `**${e.link}**`;
-  return `**${e.title}${e.what ? ` › ${e.what}` : ""}**`;
+  if (e.kind !== "inline" && e.link) return e.what ? `${e.link} › **${e.what}**` : `**${e.link}**`;
+  return plainBody(e);
 }
+
+/** Without a link. Routines were written like this before 1.26. */
+const plainBody = (e: Entry): string => `**${e.title}${e.what ? ` › ${e.what}` : ""}**`;
 
 const dailySpan = (e: Entry): string => `${e.start.slice(11)}${e.end ? `-${e.end.slice(11)}` : ""}`;
 const dailyTime = (e: Entry): string => (e.end === null ? RUNNING : duration(e.minutes));
@@ -49,7 +52,7 @@ export function dailyLine(e: Entry): string {
 }
 
 /** What identifies a line even when its link was rewritten after a rename. */
-const mark = (e: Entry): string => (e.kind === "note" && e.link ? (e.what ? `› **${e.what}**` : "") : dailyBody(e));
+const mark = (e: Entry): string => (e.kind !== "inline" && e.link ? (e.what ? `› **${e.what}**` : e.kind === "ritual" ? "(routine)" : "") : dailyBody(e));
 
 /** "edited" = the line is there but its words are yours now, so it's left alone. */
 export type LineResult = { text: string; result: "changed" | "edited" | "missing" };
@@ -63,15 +66,17 @@ export function changeDaily(text: string, from: Entry, to: Entry | null): LineRe
   const lines = text.split(/\r?\n/);
   const head = `- ${dailySpan(from)} ${from.end === null ? "▶ " : ""}`;
   const same = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.startsWith(head));
-  const hit = same.find(({ l }) => l.includes(mark(from)));
+  const older = from.kind === "ritual" && from.link !== "" ? plainBody(from) : null;
+  const hit = same.find(({ l }) => l.includes(mark(from)) || (older !== null && l.includes(older)));
   if (!hit) return { text, result: same.length > 0 ? "edited" : "missing" };
   if (to === null) lines.splice(hit.i, 1);
   else {
     let rest = hit.l.slice(head.length).replace(MINS, "").trimStart();
-    if (from.what !== to.what || from.title !== to.title) {
+    if (older !== null && rest.includes(older)) rest = rest.replace(older, () => dailyBody(to));
+    else if (from.what !== to.what || from.title !== to.title) {
       const link = /^\*?\*?(\[\[.*?\]\]|\[.*?\]\(.*?\))/.exec(rest)?.[1];
-      const old = dailyBody({ ...from, link: from.kind === "note" ? (link ?? from.link) : from.link });
-      const now = dailyBody({ ...to, link: to.kind === "note" ? (link ?? to.link) : to.link });
+      const old = dailyBody({ ...from, link: from.kind === "inline" ? from.link : (link ?? from.link) });
+      const now = dailyBody({ ...to, link: to.kind === "inline" ? to.link : (link ?? to.link) });
       rest = rest.replace(old, () => now);
     }
     rest = rest.replace(new RegExp(` _${DURATION}_`), () => ` _${dailyTime(to)}_`);
@@ -89,16 +94,16 @@ export function removeFinished(text: string, name: string): string {
   return line === undefined ? text : (replaceLine(text, line, null) ?? text);
 }
 
-/** "- 06:30 ✓ Exercise _10 min_ (routine)": done, but not timed. */
-export const tickedLine = (clock: string, name: string, minutes: number): string => `- ${clock} ✓ ${name} _${duration(minutes)}_ (routine)`;
+/** "- 06:30 ✓ [[Exercise]] _10 min_ (routine)": done, but not timed. `who` is the link to its note, or its name. */
+export const tickedLine = (clock: string, who: string, minutes: number): string => `- ${clock} ✓ ${who} _${duration(minutes)}_ (routine)`;
 
 /** A routine's line may end with a link to what you wrote about it. */
 /** "ritual" is what versions before 1.22 wrote. */
 const RITUAL_END = /\((?:ritual|routine)\)( · .*)?\s*$/;
 
 /** Adds that link to the routine's last line of the day, once. No line yet: nothing changes. */
-export function linkRitualLine(text: string, name: string, link: string): string {
-  const mine = text.split(/\r?\n/).filter((l) => /^- \d{2}:\d{2}/.test(l) && RITUAL_END.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`**${name}**`) || l.includes(`**${name} › `)));
+export function linkRitualLine(text: string, name: string, link: string, own = name): string {
+  const mine = text.split(/\r?\n/).filter((l) => /^- \d{2}:\d{2}/.test(l) && RITUAL_END.test(l) && [`✓ ${name} _`, `**${name}**`, `**${name} › `, `✓ ${own} _`, `**${own}**`, `${own} › `].some((x) => l.includes(x)));
   const last = mine[mine.length - 1];
   if (last === undefined || mine.some((l) => RITUAL_END.exec(l)?.[1] !== undefined)) return text;
   return replaceLine(text, last, `${last.trimEnd()} · ${link}`) ?? text;
@@ -137,11 +142,11 @@ export function withDayNote(text: string, heading: string, day: string, words: s
 }
 
 /** One line per routine a day: the old one goes, the new one comes. `minutes` 0 only removes it. */
-export function tickRitual(text: string, heading: string, clock: string, name: string, minutes: number): string {
-  const old = text.split(/\r?\n/).find((l) => /^- \d{2}:\d{2} ✓ /.test(l) && l.includes(`✓ ${name} _`) && RITUAL_END.test(l));
-  if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(old.slice(2, 7), name, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
+export function tickRitual(text: string, heading: string, clock: string, name: string, minutes: number, own = name): string {
+  const old = text.split(/\r?\n/).find((l) => /^- \d{2}:\d{2} ✓ /.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`✓ ${own} _`)) && RITUAL_END.test(l));
+  if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(old.slice(2, 7), own, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
   const base = old === undefined ? text : (replaceLine(text, old, null) ?? text);
-  return minutes > 0 ? insertUnderHeading(base, heading, tickedLine(clock, name, minutes)) : base;
+  return minutes > 0 ? insertUnderHeading(base, heading, tickedLine(clock, own, minutes)) : base;
 }
 
 // ---------- inside the task's own note ----------

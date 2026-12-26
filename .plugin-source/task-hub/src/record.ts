@@ -50,8 +50,15 @@ export class Recorder {
       mins: this.plugin.settings.minsField,
       kind: o.ritual ? "ritual" : own ? "note" : "inline",
       // A checkbox in the daily note itself doesn't need a link to where you already are.
-      link: file && file.path !== day ? this.app.fileManager.generateMarkdownLink(file, day) : "",
+      link: o.ritual ? this.routineLink(o.title, day) : file && file.path !== day ? this.app.fileManager.generateMarkdownLink(file, day) : "",
     };
+  }
+
+  /** A routine's name as a link to its own note, or just its name when it has none. */
+  private routineLink(name: string, day: string): string {
+    const file = this.plugin.ritualNotes.find(name);
+    const plain = cleanFieldText(name);
+    return file ? this.app.fileManager.generateMarkdownLink(file, day, "", file.basename === plain ? undefined : plain) : "";
   }
 
   private running(r: FocusRun): Entry {
@@ -220,7 +227,8 @@ export class Recorder {
     // Timed today already? Then its own line is there.
     const timed = this.plugin.focusLog.sessions.some((s) => s.ritual && s.name === name && s.start.startsWith(now.slice(0, 10)));
     if (timed && minutes > 0) return;
-    void this.run("the routine", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes)));
+    const own = this.routineLink(name, dailyPath(this.app, this.plugin.settings, stampMs(now))) || cleanFieldText(name);
+    void this.run("the routine", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes, own)));
     void this.run("the routine's note", async () => {
       const { timeInTaskNotes, taskLogHeading } = this.plugin.settings;
       const file = timeInTaskNotes ? this.plugin.ritualNotes.find(name) : null;
@@ -248,7 +256,8 @@ export class Recorder {
   linkRitual(name: string, day: string, file: TFile): void {
     const at = `${day} 12:00`;
     const link = this.app.fileManager.generateMarkdownLink(file, dailyPath(this.app, this.plugin.settings, stampMs(at)), `#${day}`, "note");
-    void this.run("the link to your note", () => this.inDaily(at, false, (text) => linkRitualLine(text, cleanFieldText(name), link)));
+    const own = this.routineLink(name, dailyPath(this.app, this.plugin.settings, stampMs(at))) || cleanFieldText(name);
+    void this.run("the link to your note", () => this.inDaily(at, false, (text) => linkRitualLine(text, cleanFieldText(name), link, own)));
   }
 
   static sessionOf(r: FocusRun, end: number, minutes: number): FocusSession {

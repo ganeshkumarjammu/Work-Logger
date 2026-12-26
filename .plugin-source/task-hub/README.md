@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.26.0
+
+- **A routine's name in the daily note is a link to its own note,** so one click opens it, and every day you did it shows under *Backlinks* there.
+
 ## What's new in 1.25.1
 
 - Windows are warm honey unless you choose another colour.
