@@ -88,8 +88,6 @@ export interface TaskHubSettings {
   calendarSide: boolean;
   /** Pieces fly when something is finished. */
   celebrate: boolean;
-  /** The running focus session, saved so it survives the phone killing Obsidian. */
-  activeRun: FocusRun | null;
   /** What "Add task" makes by default: a task note from the template, or one checkbox line in the inbox. */
   newTaskAs: "note" | "line";
   /** Template for new task notes. `{{title}}`-style codes are filled. Empty = built-in template. */
@@ -157,7 +155,6 @@ export const DEFAULT_SETTINGS: TaskHubSettings = {
   calendar: "list",
   calendarSide: false,
   celebrate: true,
-  activeRun: null,
   newTaskAs: "note",
   taskTemplate: "",
   tasksFolder: "",
@@ -187,7 +184,7 @@ export function parseLists(v: unknown, fallback: string[]): string[] {
 }
 
 /** Runs saved by older versions only had one label for task and step. */
-function parseRun(v: unknown): FocusRun | null {
+export function parseRun(v: unknown): FocusRun | null {
   if (typeof v !== "object" || v === null) return null;
   const r = v as Record<string, unknown>;
   const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -289,7 +286,6 @@ export function parseSettings(raw: unknown): TaskHubSettings {
     calendar: CALENDAR_MODES.find((x) => x === r["calendar"]) ?? d.calendar,
     calendarSide: bool(r["calendarSide"], d.calendarSide),
     celebrate: bool(r["celebrate"], d.celebrate),
-    activeRun: parseRun(r["activeRun"]),
     newTaskAs: r["newTaskAs"] === "line" ? "line" : "note",
     taskTemplate: normalizeFolder(str(r["taskTemplate"], d.taskTemplate)),
     tasksFolder: normalizeFolder(str(r["tasksFolder"], d.tasksFolder)),

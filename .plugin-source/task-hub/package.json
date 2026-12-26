@@ -1,6 +1,6 @@
 {
   "name": "task-hub",
-  "version": "1.29.0",
+  "version": "1.29.1",
   "description": "Kanban + project view over every checkbox in your vault. Notes stay the source of truth.",
   "main": "main.js",
   "private": true,

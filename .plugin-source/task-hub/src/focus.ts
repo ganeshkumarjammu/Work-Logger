@@ -1,8 +1,16 @@
 import { Modal, Notice, Platform, type App } from "obsidian";
 import { clockOf, duration, ticking } from "../../shared/clock";
+import type { DeviceStore } from "../../shared/banner";
 import type TaskHubPlugin from "./main";
 import { nameOf } from "./diary";
 import { StopModal } from "./focus-modals";
+import { parseRun } from "./settings";
+
+/**
+ * The running timer stays on the device that started it. In the settings file it would be synced,
+ * and a timer stopped on the phone would go on running on the computer.
+ */
+const RUN_KEY = "task-hub-running";
 
 /** Task Hub's one focus icon. No other plugin of yours uses it, so it always means Task Hub. */
 export const FOCUS_ICON = "crosshair";
@@ -145,14 +153,13 @@ export class FocusTimer {
   /** Saves the run so a phone killing Obsidian in the background doesn't lose it. */
   private set(run: FocusRun | null): void {
     this.run = run;
-    this.plugin.settings = { ...this.plugin.settings, activeRun: run };
-    void this.plugin.saveStats();
+    (this.plugin.app as DeviceStore).saveLocalStorage?.(RUN_KEY, run);
     this.emit();
   }
 
   /** Picks up a run saved before Obsidian was closed. An overdue check-in is asked on the next tick. */
   restore(): void {
-    const saved = this.plugin.settings.activeRun;
+    const saved = parseRun((this.plugin.app as DeviceStore).loadLocalStorage?.(RUN_KEY));
     if (!saved || this.run) return;
     this.run = saved;
     this.startTicking();
@@ -290,10 +297,12 @@ export class FocusTimer {
       const streak = r.streak + 1;
       const record = streak > s.bestStreak;
       this.plugin.settings = { ...s, focusPoints: s.focusPoints + 10, bestStreak: Math.max(s.bestStreak, streak), focusedCheckIns: s.focusedCheckIns + 1 };
+      void this.plugin.saveStats();
       this.set({ ...r, streak, points: r.points + 10, nextCheckAt });
       new Notice(`🔥 ${PRAISE[Math.min(streak, PRAISE.length) - 1] ?? "+10"}${record ? ` · New best streak: ${streak}!` : ""}`, 5000);
     } else if (a === "drifted") {
       this.plugin.settings = { ...s, driftedCheckIns: s.driftedCheckIns + 1 };
+      void this.plugin.saveStats();
       this.set({ ...r, streak: 0, nextCheckAt });
       new Notice(`Drift noticed. That's the skill. Back to: ${runLabel(r)}${r.why ? `, for: ${r.why}` : ""}`, 6000);
     } else this.set({ ...r, nextCheckAt });

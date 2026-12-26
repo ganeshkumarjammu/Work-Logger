@@ -19,7 +19,7 @@ interface Small {
   /** Left and top, in pixels. Null until you move it. */
   at: { x: number; y: number } | null;
 }
-interface DeviceStore {
+export interface DeviceStore {
   loadLocalStorage?: (key: string) => unknown;
   saveLocalStorage?: (key: string, value: unknown) => void;
 }

@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.29.1
+
+- **Fixed: a timer stopped on the phone went on running on the computer.** The running timer was kept in the settings file, which Git and other sync tools copy. It now stays on the device that started it, and still survives a restart. Stop a timer on the device where you started it.
+
 ## What's new in 1.29.0
 
 - **A flower when you finish,** in place of the coloured pieces. It opens on the card, and its open petals are the part of your day that's done. Petals drift down from your tick.
