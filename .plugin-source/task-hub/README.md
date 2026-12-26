@@ -26,10 +26,14 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.25.1
+
+- Windows are warm honey unless you choose another colour.
+
 ## What's new in 1.25.0
 
 - **The running bar is bright** and easy to spot: honey, coral, pink, blue, green, or the same as your theme. Paused is grey.
-- **Choose the colours:** Settings → Task Hub → *Colours*. Windows can be sage green, warm honey, rose, navy, clay, grey, or the same as your theme. Day Logger's windows follow it. Each one has a light and a dark version.
+- **Choose the colours:** Settings → Task Hub → *Colours*. Windows can be warm honey, sage green, rose, navy, clay, grey, or the same as your theme. Day Logger's windows follow it. Each one has a light and a dark version.
 
 ## What's new in 1.24.3
 

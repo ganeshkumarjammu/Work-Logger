@@ -1,6 +1,6 @@
 {
   "name": "day-logger",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Write down what you did, and your ideas, thoughts and lessons, as plain lines in your daily note.",
   "main": "main.js",
   "private": true,

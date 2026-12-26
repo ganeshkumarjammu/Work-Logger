@@ -135,7 +135,7 @@ export const DEFAULT_SETTINGS: TaskHubSettings = {
   bannerComputer: "top",
   bannerPhone: "top",
   bannerText: "full",
-  frame: "sage",
+  frame: "honey",
   bar: "honey",
   bannerVersion: PLACE_VERSION,
   askDistraction: true,

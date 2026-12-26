@@ -2,10 +2,10 @@ import { Setting, type Plugin } from "obsidian";
 import { choices } from "./time-field";
 
 /** The colours of Task Hub and Day Logger that you choose. The colours themselves are in shared.css. */
-export const FRAMES = ["sage", "honey", "rose", "navy", "clay", "grey", "theme"] as const;
+export const FRAMES = ["honey", "sage", "rose", "navy", "clay", "grey", "theme"] as const;
 export type Frame = (typeof FRAMES)[number];
 const FRAME_LABEL: Record<Frame, string> = { sage: "Sage green", honey: "Warm honey", rose: "Rose", navy: "Navy", clay: "Clay", grey: "Grey", theme: "Same as my theme" };
-export const parseFrame = (v: unknown): Frame => FRAMES.find((f) => f === v) ?? "sage";
+export const parseFrame = (v: unknown): Frame => FRAMES.find((f) => f === v) ?? "honey";
 
 export const BARS = ["honey", "coral", "pink", "blue", "green", "theme"] as const;
 export type Bar = (typeof BARS)[number];

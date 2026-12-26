@@ -77,7 +77,7 @@ export const DEFAULTS: Settings = {
   bannerPhone: "top",
   bannerVersion: PLACE_VERSION,
   remind: 45,
-  frame: "sage",
+  frame: "honey",
   bar: "honey",
   oneClock: true,
   offerTasks: true,
