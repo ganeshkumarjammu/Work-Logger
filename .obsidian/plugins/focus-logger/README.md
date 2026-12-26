@@ -18,6 +18,10 @@ Works fully offline. No network calls, no accounts, no analytics, no code loaded
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
 
+## What's new in 2.7.0
+
+- **Phone: one button at the top of a note, not two.** Its menu has *Log what I did* and the timer. With Task Hub 1.30 or later there's one button for both plugins, and Task Hub's settings can hide it.
+
 ## What's new in 2.5.0
 
 - **Works in a Work OS vault.** On its first start beside Work OS Logger it uses that vault's Time Log heading and writes the minutes so its totals count them.

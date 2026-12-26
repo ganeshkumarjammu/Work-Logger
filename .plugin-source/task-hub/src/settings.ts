@@ -388,7 +388,7 @@ export class TaskHubSettingTab extends PluginSettingTab {
     pick(banner, "Running bar on a phone", "The same, floating over the note.", s.bannerPhone, PHONE_PLACES.map((p) => [p, { off: "Off", top: "Top", bottom: "Bottom" }[p]] as const), (v) => ({ bannerPhone: v }));
     pick(banner, "Running bar text", "How much it says.", s.bannerText, [["full", "Project, task and step"], ["task", "Task and step"], ["step", "Step only"]], (v) => ({ bannerText: v }));
     toggle(banner, "Current task in the status bar", "Computer only. Click it to open the task.", s.showStatusBar, (v) => ({ showStatusBar: v }));
-    toggle(banner, "Icons in the phone's top bar", "Shows Task Hub and Focus at the top of every note.", s.showPhoneHeader, (v) => ({ showPhoneHeader: v }));
+    toggle(banner, "Button in the phone's top bar", "One button at the top of every note. Tap it for Task Hub, Focus and Day Logger. Off = nothing there.", s.showPhoneHeader, (v) => ({ showPhoneHeader: v }));
 
     // ---------- 3. Day ----------
     const day = this.group("Today and planning", "How much fits in a day, and when old tasks go to Review");

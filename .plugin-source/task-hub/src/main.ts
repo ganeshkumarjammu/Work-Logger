@@ -51,6 +51,7 @@ export default class TaskHubPlugin extends Plugin {
   /** For Day Logger, if it's installed. */
   readonly api: TaskHubApi = {
     version: 1,
+    ownsHeader: true,
     running: () => (this.focus.run ? { label: runLabel(this.focus.run), paused: this.focus.run.pausedAt !== null } : null),
     pause: () => {
       this.focus.pause();

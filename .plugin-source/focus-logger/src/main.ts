@@ -1,5 +1,5 @@
 import { ItemView, Menu, Notice, Platform, Plugin, TFile, setIcon, setTooltip } from "obsidian";
-import { taskHub, type DayLoggerApi } from "../../shared/api";
+import { taskHub, type DayLoggerApi, type HeaderEntry } from "../../shared/api";
 import { Banner, type BannerPlace } from "../../shared/banner";
 import { clockOf, duration, ticking } from "../../shared/clock";
 import { getDailyNote } from "../../shared/daily";
@@ -28,7 +28,7 @@ export default class DayLoggerPlugin extends Plugin {
   private colours!: ColourKeeper;
   private ribbon!: HTMLElement;
   private status!: HTMLElement;
-  private readonly header = new Map<ItemView, { timer: HTMLElement; log: HTMLElement }>();
+  private readonly header = new Map<ItemView, HTMLElement>();
   private asking = false;
   private readonly workOsClock = new WorkOsClock(this.app);
   private readonly oneClock = new OneClock(this.app, () => [taskHub(this.app), this.workOsClock], () => this.settings.oneClock);
@@ -36,6 +36,7 @@ export default class DayLoggerPlugin extends Plugin {
   /** For Task Hub, if it's installed. */
   readonly api: DayLoggerApi = {
     version: 1,
+    headerEntries: () => this.headerEntries(),
     running: () => (this.session ? { label: this.session.title, paused: this.session.pausedAt !== null } : null),
     pause: () => this.pause(),
     resume: () => this.resume(),
@@ -108,7 +109,7 @@ export default class DayLoggerPlugin extends Plugin {
       this.app.workspace.onLayoutReady(sync);
       this.registerEvent(this.app.workspace.on("layout-change", sync));
       this.registerEvent(this.app.workspace.on("active-leaf-change", sync));
-      this.register(() => this.header.forEach((h) => [h.timer, h.log].forEach((el) => el.remove())));
+      this.register(() => this.clearHeader());
     }
     this.registerEvent(this.app.vault.on("rename", (file, old) => void this.renamed(old, file.path)));
     this.paint();
@@ -578,29 +579,44 @@ export default class DayLoggerPlugin extends Plugin {
     await this.app.workspace.getLeaf("tab").openFile(file);
   }
 
-  /** Phones hide the ribbon, so the timer also sits in the top bar of every open note. */
+  private headerEntries(): HeaderEntry[] {
+    return [
+      { title: "Log what I did", icon: "notebook-pen", run: () => this.openLog("activity") },
+      this.session ? { title: "Stop the day timer", icon: "square", run: () => this.openStop() } : { title: "Start the day timer", icon: "play", run: () => this.toggle() },
+    ];
+  }
+
+  /** Phones hide the ribbon, so one button in the top bar opens a menu. With Task Hub, that one's menu holds these too. */
   private syncHeader(): void {
+    if (taskHub(this.app)?.ownsHeader) {
+      this.clearHeader();
+      return;
+    }
     const open = new Set<ItemView>();
     this.app.workspace.iterateRootLeaves((leaf) => {
       const { view } = leaf;
       if (!(view instanceof ItemView)) return;
       open.add(view);
-      if (!this.header.has(view)) {
-        const log = view.addAction("notebook-pen", "Log something", () => this.openLog("activity"));
-        this.header.set(view, { log, timer: view.addAction("play", "Start the timer", () => this.toggle()) });
-      }
+      if (this.header.has(view)) return;
+      const b = view.addAction("notebook-pen", "Day Logger menu", () => {
+        const menu = new Menu();
+        for (const e of this.headerEntries()) menu.addItem((i) => i.setTitle(e.title).setIcon(e.icon).onClick(e.run));
+        const at = b.getBoundingClientRect();
+        menu.showAtPosition({ x: at.left, y: at.bottom + 4 });
+      });
+      this.header.set(view, b);
     });
     for (const view of [...this.header.keys()]) if (!open.has(view)) this.header.delete(view);
     this.paintHeader();
   }
 
+  private clearHeader(): void {
+    this.header.forEach((b) => b.remove());
+    this.header.clear();
+  }
+
   private paintHeader(): void {
-    const label = this.session ? "Stop the timer" : "Start the timer";
-    this.header.forEach(({ timer: el }) => {
-      if (el.getAttribute("aria-label") === label) return;
-      setIcon(el, this.session ? "square" : "play");
-      el.setAttr("aria-label", label);
-    });
+    this.header.forEach((b) => b.toggleClass("is-active", this.session !== null));
   }
 
   /** Opens that day's note, made from the template if needed. Your daily template's ← and → links call this. */

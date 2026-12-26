@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.30.0
+
+- **Phone: one button at the top of a note, not four.** Tap it for a menu with Task Hub, Focus and, if you use it, Day Logger. Tap beside the menu to close it. *Hide this button* takes it away; Settings → Task Hub → *Running task on screen* brings it back.
+
 ## What's new in 1.29.1
 
 - **Fixed: a timer stopped on the phone went on running on the computer.** The running timer was kept in the settings file, which Git and other sync tools copy. It now stays on the device that started it, and still survives a restart. Stop a timer on the device where you started it.

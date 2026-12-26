@@ -36,6 +36,13 @@ export interface TimeSpent {
   what: string;
 }
 
+/** A line in the phone's one menu. */
+export interface HeaderEntry {
+  title: string;
+  icon: string;
+  run: () => void;
+}
+
 export interface TaskHubApi extends Clock {
   version: 1;
   openTasks(): HubTask[];
@@ -44,12 +51,16 @@ export interface TaskHubApi extends Clock {
   inbox?: () => string;
   /** One choice of colours for both plugins. Older versions don't say. */
   colours?: () => Colours;
+  /** It looks after the phone's top bar for both plugins: one button, or none. Older versions don't. */
+  ownsHeader?: true;
   /** Adds the time to the task's total. Resolves to false when it isn't a task in Task Hub. */
   addTime(t: TimeSpent): Promise<boolean>;
 }
 
 export interface DayLoggerApi extends Clock {
   version: 1;
+  /** What it adds to the phone's menu. Older versions don't say. */
+  headerEntries?: () => HeaderEntry[];
 }
 
 const has = (x: Record<string, unknown>, names: readonly string[]): boolean => names.every((n) => typeof x[n] === "function");
