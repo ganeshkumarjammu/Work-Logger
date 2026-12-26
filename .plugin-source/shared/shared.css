@@ -1,4 +1,4 @@
-/* ===== Shared by Task Hub and Day Logger: time box, choices, running banner ===== */
+/* ===== Shared by Yukti and Day Logger: time box, choices, running banner ===== */
 /* The same curve as the board's boxes. A phone keeps Obsidian's own sheet. */
 body:not(.is-phone) .modal:has(.vk-form, .th-quick, .th-checkin) { border-radius: 18px; }
 /* A window stands apart from the page: its own tint and an edge. The questions sit in boxes on it. */

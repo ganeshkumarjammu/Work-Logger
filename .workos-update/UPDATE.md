@@ -1,8 +1,8 @@
 # Updating the Work OS plugins
 
-The updater copies only the plugins' program files (`main.js`, `manifest.json` and `styles.css` for Work OS Logger, Task Hub, Day Logger and Periodic Notes). It never touches your notes, your templates or your plugin settings (`data.json`). Every file it replaces is saved first in `.obsidian/plugin-backups/<date-time>/`. It runs fully offline.
+The updater copies only the plugins' program files (`main.js`, `manifest.json` and `styles.css` for Work OS Logger, Yukti, Day Logger and Periodic Notes). It never touches your notes, your templates or your plugin settings (`data.json`). Every file it replaces is saved first in `.obsidian/plugin-backups/<date-time>/`. It runs fully offline.
 
-**Only want Task Hub or Day Logger, in any vault?** Unzip the one you want from `.workos-update/plugins/`. The steps are in `00_Home/Task_Hub_and_Day_Logger.md`.
+**Only want Yukti or Day Logger, in any vault?** Unzip the one you want from `.workos-update/plugins/`. The steps are in `00_Home/Yukti_and_Day_Logger.md`.
 
 ## Windows: one double-click
 
@@ -61,7 +61,7 @@ The zip holds the plugin files and this updater only. It has no notes, no `data.
 
 ## Privacy: what leaves the laptop
 
-- **Work OS Logger, Task Hub and Day Logger** make no network calls at all. They read and write your vault's files, and Work OS reads the clipboard only when you ask it to (Menu → V).
+- **Work OS Logger, Yukti and Day Logger** make no network calls at all. They read and write your vault's files, and Work OS reads the clipboard only when you ask it to (Menu → V).
 - **Periodic Notes**: the one image it loaded from the internet (a donation button in its settings) has been removed.
 - **Obsidian Sync and Publish** are switched off in the vault by the updater.
 - **Obsidian itself** still checks for app updates. Turn that off on each laptop under **Settings → General → Automatic updates**. Avoid **Settings → Community plugins → Browse** on locked-down machines, since it contacts GitHub.

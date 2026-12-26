@@ -5,7 +5,7 @@ The vault contains a small add-on called **Work OS Logger**. It is already insid
 
 1. Open this folder in Obsidian ("Open folder as vault"). Use a current version of Obsidian: the table views need 1.9 or newer (Settings → General shows the version).
 2. If Obsidian asks whether you trust the author of this vault, choose **Trust author and enable plugins**.
-3. If it did not ask: Settings (gear icon) → **Community plugins** → **Turn on community plugins** → switch on **Work OS Logger**. Switch on **Task Hub** and **Day Logger** too if you want them: [[Task_Hub_and_Day_Logger]].
+3. If it did not ask: Settings (gear icon) → **Community plugins** → **Turn on community plugins** → switch on **Work OS Logger**. Switch on **Yukti** and **Day Logger** too if you want them: [[Yukti_and_Day_Logger]].
 4. You should now see a ⏱ button and a grid button in the left bar and "⏱ Today 0m" at the bottom right, and [[Home]] shows the scoreboard.
 
 To use it on your phone as well, follow [[Sync_Setup]].

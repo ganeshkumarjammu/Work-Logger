@@ -1,0 +1,9 @@
+{
+  "id": "yukti",
+  "name": "Yukti",
+  "version": "2.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Kanban board and project view over every checkbox, task note and project in your vault. Your notes stay the source of truth.",
+  "author": "Ganesh Kumar J",
+  "isDesktopOnly": false
+}

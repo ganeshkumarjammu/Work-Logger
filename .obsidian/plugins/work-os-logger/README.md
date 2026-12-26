@@ -140,7 +140,7 @@ Checkbox lines anywhere: `- [ ] text ⏫ 📅 2026-12-01` (⏫ high, 🔼 medium
 |---|---|
 | `src/core.ts` | Pure logic (parsing, dates, priority, the Now note). No Obsidian imports, so it can be tested in Node |
 | `src/ui.ts` | Plain-DOM drawing of the scoreboard, the menu and the task list |
-| `.plugin-source/shared/bloom.ts`, `bloom.css` | The flower, shared with Task Hub. After changing `bloom.css`, copy it to the end of `styles.css` |
+| `.plugin-source/shared/bloom.ts`, `bloom.css` | The flower, shared with Yukti. After changing `bloom.css`, copy it to the end of `styles.css` |
 | `src/main.ts` | The add-on: commands, modals, timer, logging |
 | `main.js` | The built file Obsidian loads. Rebuild it after changing `src` |
 | `styles.css` | Uses Obsidian theme variables, so it follows light, dark and custom themes |

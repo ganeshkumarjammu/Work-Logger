@@ -17,7 +17,7 @@ import { blossom, cheer, type Cheer } from "../../../../.plugin-source/shared/bl
 /** How the running-line sync treats a timer change. "keep" leaves the notes alone (the caller writes them). */
 type LineSync = "sync" | "keep";
 
-/** Fired on the workspace whenever the timer starts, stops or changes, so other plugins (Task Hub) can redraw. */
+/** Fired on the workspace whenever the timer starts, stops or changes, so other plugins (Yukti) can redraw. */
 export const TIMER_EVENT = "work-os:timer";
 
 /** "what · 🎯 intention" for a time-log line. Written after " — " in the daily note so the task name stays first. */
@@ -596,7 +596,7 @@ export default class WorkOSLogger extends Plugin {
   private refreshTimer: number | null = null;
 
   /**
-   * For other plugins in this vault (Task Hub). Local calls only: nothing here talks to the network.
+   * For other plugins in this vault (Yukti). Local calls only: nothing here talks to the network.
    * Everything still goes through the normal timer, so the notes stay the record.
    */
   readonly api = {

@@ -27,6 +27,18 @@ export function otherPlugin(app: App, id: string): unknown {
   return isObj(plugins) ? plugins[id] : undefined;
 }
 
+/** The data a plugin left behind under its old id, or null when it isn't there or isn't ours. */
+export async function oldData(app: App, id: string, keys: readonly string[]): Promise<unknown> {
+  const path = `${app.vault.configDir}/plugins/${id}/data.json`;
+  try {
+    if (!(await app.vault.adapter.exists(path))) return null;
+    const raw: unknown = JSON.parse(await app.vault.adapter.read(path));
+    return isObj(raw) && keys.every((k) => k in raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 export function otherSettings(app: App, id: string): Obj | null {
   const p = otherPlugin(app, id);
   const s = isObj(p) ? p["settings"] : null;

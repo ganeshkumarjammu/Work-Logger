@@ -2,7 +2,7 @@ import type { App } from "obsidian";
 import type { Colours } from "./frame";
 import { isObj, otherPlugin } from "./daily";
 
-/** What Task Hub and Day Logger may ask of each other. Both live in the same app: nothing leaves the vault. */
+/** What Yukti and Day Logger may ask of each other. Both live in the same app: nothing leaves the vault. */
 
 export interface Running {
   label: string;
@@ -43,7 +43,7 @@ export interface HeaderEntry {
   run: () => void;
 }
 
-export interface TaskHubApi extends Clock {
+export interface YuktiApi extends Clock {
   version: 1;
   openTasks(): HubTask[];
   addTask(text: string): Promise<void>;
@@ -53,7 +53,7 @@ export interface TaskHubApi extends Clock {
   colours?: () => Colours;
   /** It looks after the phone's top bar for both plugins: one button, or none. Older versions don't. */
   ownsHeader?: true;
-  /** Adds the time to the task's total. Resolves to false when it isn't a task in Task Hub. */
+  /** Adds the time to the task's total. Resolves to false when it isn't a task in Yukti. */
   addTime(t: TimeSpent): Promise<boolean>;
 }
 
@@ -73,5 +73,5 @@ function read(app: App, id: string, names: readonly string[]): unknown {
 }
 
 /** null when it isn't installed, is switched off, or is too old. */
-export const taskHub = (app: App): TaskHubApi | null => read(app, "task-hub", [...CLOCK, "openTasks", "addTask", "addTime"]) as TaskHubApi | null;
-export const dayLogger = (app: App): DayLoggerApi | null => read(app, "focus-logger", CLOCK) as DayLoggerApi | null;
+export const yukti = (app: App): YuktiApi | null => read(app, "yukti", [...CLOCK, "openTasks", "addTask", "addTime"]) as YuktiApi | null;
+export const dayLogger = (app: App): DayLoggerApi | null => read(app, "day-logger", CLOCK) as DayLoggerApi | null;

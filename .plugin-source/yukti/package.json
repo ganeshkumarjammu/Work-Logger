@@ -1,0 +1,20 @@
+{
+  "name": "yukti",
+  "version": "2.0.0",
+  "description": "Kanban + project view over every checkbox in your vault. Notes stay the source of truth.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild test/logic.test.ts --bundle --platform=node --format=esm --outfile=test/.out/logic.test.mjs && esbuild test/workos.test.ts --bundle --platform=node --format=esm --alias:obsidian=./test/obsidian.ts --outfile=test/.out/workos.test.mjs --log-level=warning && node --test test/.out/logic.test.mjs test/.out/workos.test.mjs test/offline.test.mjs"
+  },
+  "author": "Ganesh Kumar J",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "obsidian": "1.7.2",
+    "typescript": "5.6.3"
+  }
+}
