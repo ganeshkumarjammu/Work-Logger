@@ -8,14 +8,15 @@ import {
 } from "../src/insight";
 import { addMonths, byDay, checkDay, comingUp, datesPatch, dayWords, monthDays, ritualsOn } from "../src/agenda";
 import { cleanListName, type Project, type Task } from "../src/model";
-import { activePractices, addPractice, discipline, isDue, lastDue, turns, ended, focusedMinutes, parseBook, replacePractice, setSession, tally, percentOf, routineSummary, runNow, yearLines, type Practice } from "../src/practice-log";
-import { appendFocus, belongs, diary, formatFocus, isWritten, nameOf, parseFocusLog, replaceFocus, shortDate, stampMs, whatOf, type FocusSession } from "../src/diary";
+import { activePractices, discipline, isDue, lastDue, turns, ended, focusedMinutes, tally, editPlans, missedDays, oldRecords, percentOf, replacePlan, routineSummary, withoutOldRecords, runNow, yearLines, type Practice } from "../src/practice-log";
+import { bookOf, entriesOf, fileNameOf, formatPlan, holdsOldRecords, parseRoutine, timedOf, withOldRecords, withPlans } from "../src/routine-file";
+import { appendFocus, belongs, cleanName, withoutRoutines, diary, formatFocus, isWritten, nameOf, parseFocusLog, replaceFocus, shortDate, stampMs, whatOf, type FocusSession } from "../src/diary";
 import { describeSchedule, fallsOn, formatSchedule, parseSchedule, type Schedule } from "../src/schedule";
 import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parseClock, parseDays, noteValueToStatus, symbolToStatus } from "../src/parse";
 
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
-import { changeDaily, changeTask, dailyLine, finishedLine, removeFinished, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -162,7 +163,7 @@ test("a month is whole weeks, and goals and projects show on their last day", ()
 });
 
 test("a calendar day lists the rituals that fall on it and aren't done yet", () => {
-  const pr = (name: string, schedule: Schedule): Practice => ({ name, kind: "Craft", minutes: 5, from: "2026-12-01", to: "9999-12-31", goal: 24, schedule, why: "" });
+  const pr = (name: string, schedule: Schedule): Practice => ({ name, minutes: 5, from: "2026-12-01", to: "9999-12-31", goal: 24, schedule, why: "" });
   const book = { practices: [pr("Daily", { kind: "daily" }), pr("Friday", { kind: "week", days: [5] })], sessions: [{ date: TODAY, name: "Daily", minutes: 5 }] };
   const names = (day: string, today = TODAY): string[] => ritualsOn(book, day, today).map((p) => p.name);
   assert.deepEqual([names(TODAY), names("2026-12-26"), names("2027-01-01"), names("2026-11-30")], [["Friday"], ["Daily"], ["Daily", "Friday"], []]);
@@ -171,18 +172,39 @@ test("a calendar day lists the rituals that fall on it and aren't done yet", () 
   assert.equal(describeSchedule({ kind: "week", days: [0, 1, 2, 3, 4, 5, 6] }), "a day");
 });
 
-test("a new ritual names no part of life, and an old line is kept word for word", () => {
-  const bare = "- Walk [mins:: 10] [from:: 2026-12-01] [to:: 9999-12-31] [goal:: 24]", old = "- Sit [kind:: Spirit] [mins:: 5] [from:: 2026-12-01] [to:: 9999-12-31] [goal:: 24] [why:: Calm]";
-  const { practices } = parseBook(`## Practising\n${bare}\n${old}\n`);
-  assert.deepEqual(practices.map((p) => [p.name, p.kind]), [["Walk", null], ["Sit", "Spirit"]]);
-  for (const [i, line] of [bare, old].entries()) {
-    const p = practices[i];
-    if (p) assert.ok(replacePractice(`${line}\n`, p, { ...p, minutes: 7 }).startsWith(line.replace(/mins:: \d+/, "mins:: 7")));
+/** A routine's note with this plan and these days ticked. */
+const noteOf = (p: Practice, minutes: number, ...dates: string[]): string =>
+  dates.reduce((t, d) => tickInNote(t, "## Time log", d, "", minutes), withPlans(`---\ntype: routine\n---\n\n# ${p.name}\n\n**Why:** ${p.why}\n\n## Notes\n`, [p]));
+const read = (text: string, file: string) => {
+  const f = parseRoutine(text, file);
+  assert.ok(f);
+  return f;
+};
+
+test("a plan line reads back as written, and one that can't be read is told, not guessed", () => {
+  const p = (over: Partial<Practice> = {}): Practice => ({ name: "Walk", minutes: 10, from: "2026-12-26", to: "2027-12-25", goal: 42, schedule: { kind: "week", days: [6] }, why: "calm", ...over });
+  assert.equal(formatPlan(p()), "**Plan:** 10m · Sat · 2026-12-26 → 2027-12-25 · goal 42");
+  const ritual = p({ minutes: 65, to: "9999-12-31", goal: 24, schedule: { kind: "daily" } });
+  assert.equal(formatPlan(ritual), "**Plan:** 1h 5m · every day · 2026-12-26 → no end");
+  for (const x of [p(), ritual, p({ from: "2026-12-01", to: "2026-12-25", schedule: { kind: "month", day: 31 } })]) assert.deepEqual(read(noteOf(x, 5), "Walk").plans, [x]);
+  const note = "---\ntype: routine\n---\n\n# Walk\n\n**Why:** calm\n**Record:** [[Practice]]\n\n## Notes\n";
+  const two = withPlans(note, [ritual, p()]);
+  assert.equal(two, note.replace("**Record:** [[Practice]]", `${formatPlan(ritual)}\n${formatPlan(p())}`));
+  assert.equal(withPlans(two, [p()]), note.replace("**Record:** [[Practice]]", formatPlan(p())));
+  assert.equal(withPlans(two, []), note.replace("**Record:** [[Practice]]\n", ""));
+  assert.equal(withPlans("# Walk\n\nwords\n", [p()]), `# Walk\n\n${formatPlan(p())}\n\nwords\n`);
+  assert.equal(withPlans(note.replaceAll("\n", "\r\n"), [p()]).includes(`calm\r\n${formatPlan(p())}\r\n\r\n`), true);
+  for (const bad of ["10m · Satt · 2026-12-26 → no end", "ten · Sat · 2026-12-26 → no end", "0m · Sat · 2026-12-26 → no end"]) {
+    const f = read(two.replace(/\*\*Plan:\*\* 10m.*/, `**Plan:** ${bad}`), "Walk");
+    assert.deepEqual([f.plans.length, f.unread], [1, bad]);
   }
+  // The file's name is the routine's name; the title only adds what a file's name can't hold.
+  assert.deepEqual([read(note.replace("# Walk", "# Read/write"), "Read write").name, read(note.replace("# Walk", "# Other"), "Walk").name, fileNameOf("Read/write?")], ["Read/write", "Walk", "Read write"]);
+  assert.equal(parseRoutine("# Tea\n- 2026-12-26 ✓ 5m\n", "Tea"), null);
 });
 
 test("a year counts due days only: done, missed, and what can still be done", () => {
-  const pr = (name: string, schedule: Schedule, from: string, to = "9999-12-31"): Practice => ({ name, kind: null, minutes: 5, from, to, goal: 1, schedule, why: "" });
+  const pr = (name: string, schedule: Schedule, from: string, to = "9999-12-31"): Practice => ({ name, minutes: 5, from, to, goal: 1, schedule, why: "" });
   const did = (name: string, ...dates: string[]) => dates.map((date) => ({ date, name, minutes: 5 }));
   const book = {
     practices: [pr("Walk", { kind: "daily" }, "2026-12-20"), pr("Call", { kind: "week", days: [1] }, "2026-12-07"), pr("Sing", { kind: "daily" }, "2025-12-30", "2026-01-02")],
@@ -239,24 +261,17 @@ test("the day log round-trips, replaces its own day, and finds the pattern", () 
 });
 
 test("practices: log, change, undo, count, stop", () => {
-  const p: Practice = { name: "Karrasamu basics", kind: "Body", minutes: 15, from: "2026-12-20", to: "2027-01-18", goal: 24, schedule: { kind: "daily" }, why: "Steady body, steady mind" };
-  const start = "# Practice\n\n## Practising\n\n## Log\n\nnotes\n";
-  let t = addPractice(start, p);
-  assert.deepEqual(parseBook(t).practices, [p]);
-  t = setSession(t, { date: "2026-12-24", name: p.name, minutes: 15 });
-  const before = t;
-  t = setSession(t, { date: TODAY, name: p.name, minutes: 15 });
-  t = setSession(t, { date: TODAY, name: p.name, minutes: 40 });
-  assert.deepEqual(tally(parseBook(t), p, TODAY), { days: 2, minutes: 55, today: { date: TODAY, name: p.name, minutes: 40 }, missedYesterday: false });
-  assert.equal(setSession(t, { date: TODAY, name: p.name, minutes: 0 }), before);
-  assert.equal(tally(parseBook(before), p, "2026-12-26").missedYesterday, true);
-  const noted = t.replace("[mins:: 40]", "[mins:: 40] left wrist hurt");
-  assert.match(setSession(noted, { date: TODAY, name: p.name, minutes: 20 }), /mins:: 20\] left wrist hurt/);
+  const p: Practice = { name: "Karrasamu basics", minutes: 15, from: "2026-12-20", to: "2027-01-18", goal: 24, schedule: { kind: "daily" }, why: "Steady body, steady mind" };
+  const book = (text: string) => bookOf([read(text, p.name)]);
+  const before = noteOf(p, 15, "2026-12-24");
+  const t = tickInNote(tickInNote(before, "## Time log", TODAY, "", 15), "## Time log", TODAY, "", 40);
+  assert.deepEqual(tally(book(t), p, TODAY), { days: 2, minutes: 55, today: { date: TODAY, name: p.name, minutes: 40 }, missedYesterday: false });
+  assert.equal(tickInNote(t, "## Time log", TODAY, "", 0), before);
+  assert.equal(tally(book(before), p, "2026-12-26").missedYesterday, true);
   const stop = ended(p, TODAY, false);
-  const stopped = replacePractice(t, p, stop);
-  assert.equal(activePractices(parseBook(stopped), TODAY).length, 0);
-  assert.equal(replacePractice(stopped, stop, p), t);
-  assert.throws(() => replacePractice(stopped, p, stop));
+  assert.equal(activePractices({ practices: replacePlan([p], p, stop), sessions: [] }, TODAY).length, 0);
+  assert.deepEqual(replacePlan(replacePlan([p], p, stop), stop, p), [p]);
+  assert.throws(() => replacePlan([stop], p, stop));
 });
 
 const focus = (over: Partial<FocusSession>): FocusSession => ({ start: `${TODAY} 10:20`, end: `${TODAY} 11:10`, minutes: 50, name: "Solve paper", ritual: false, note: "Projects/Exam prep/Exam", ...over });
@@ -321,7 +336,7 @@ test("a routine's own note lists the days it was ticked, once each, and keeps yo
 });
 
 test("a routine's note sums up its days, consistency and time, and leaves your words alone", () => {
-  const pr = (schedule: Schedule, from: string, to = "9999-12-31"): Practice => ({ name: "Walk", kind: null, minutes: 5, from, to, goal: 1, schedule, why: "" });
+  const pr = (schedule: Schedule, from: string, to = "9999-12-31"): Practice => ({ name: "Walk", minutes: 5, from, to, goal: 1, schedule, why: "" });
   const did = (...dates: string[]) => dates.map((date) => ({ date, name: "Walk", minutes: 20 }));
   const book = { practices: [pr({ kind: "daily" }, "2026-11-29")], sessions: did("2026-11-29", "2026-12-01", "2026-12-24", "2026-12-25") };
   const got = routineSummary(book, "Walk", "2026-12-26");
@@ -374,18 +389,95 @@ test("a routine's name links to its note in the daily note, and lines from befor
   for (const l of [tick, head + dailyLine(e({ ...done, title: "Walk", link: "[[Walk]]" })), head + dailyLine(e({ ...done, what: "", title: "Walk", link: "[[Walk]]" }))]) assert.ok(linkRitualLine(l, "Walk", "[[Walk#d|note]]", "[[Walk]]").trimEnd().endsWith("(routine) · [[Walk#d|note]]"), l);
 });
 
+test("a routine's times are read back with their words, and one can be taken out", () => {
+  const note = "# Walk\n\n**Why:** calm\n\n## Time log\n- 2026-12-26 07:00 → now · park\n- 2026-12-25 06:30 → 07:01 · 31m [mins:: 31] · Park, 2 rounds. Done: 3 km. Slow\n- 2026-12-24 23:50 → 2026-12-25 00:20 · 30m\n- 2026-12-23 ✓ 1h 5m · Done: far\n- 2026-12-22 06:30 ✓ 10m with a friend\n";
+  const got = routineLines(note);
+  assert.deepEqual(got.timed, [{ start: "2026-12-25 06:30", end: "2026-12-25 07:01", minutes: 31, words: "Park, 2 rounds. Done: 3 km. Slow" }, { start: "2026-12-24 23:50", end: "2026-12-25 00:20", minutes: 30, words: "" }]);
+  assert.deepEqual([...got.ticks], [["2026-12-23", { clock: "", minutes: 65, words: "Done: far" }], ["2026-12-22", { clock: "06:30", minutes: 10, words: "with a friend" }]]);
+  for (const [what, done] of [["Park, 2 rounds", "3 km. Slow"], ["", "far"], ["plan", ""], ["", ""]] as const) assert.deepEqual(splitSaid(joinSaid(what, done)), { what, got: done });
+  assert.equal(dropTimed(note, "2026-12-24 23:50"), note.replace("- 2026-12-24 23:50 → 2026-12-25 00:20 · 30m\n", ""));
+  assert.equal(dropTimed(note, "2026-12-26 07:00"), note);
+
+  const f = read(`**Plan:** 5m · every day · 2026-12-01 → no end\n${note}- 2026-12-25 18:00 → 18:30 · 30m\n- 2026-12-25 ✓ 4m\n`, "Walk");
+  // Midnight belongs to the day it began; a day done three times is three times and one total.
+  assert.deepEqual(bookOf([f]).sessions.map((s) => [s.date, s.minutes]), [["2026-12-22", 10], ["2026-12-23", 65], ["2026-12-24", 30], ["2026-12-25", 65]]);
+  assert.deepEqual(entriesOf(f).map((e) => [e.day, e.clock, e.minutes, e.what, e.got]), [["2026-12-25", "18:00", 30, "", ""], ["2026-12-25", "06:30", 31, "Park, 2 rounds", "3 km. Slow"], ["2026-12-25", "", 4, "", ""], ["2026-12-24", "23:50", 30, "", ""], ["2026-12-23", "", 65, "", "far"], ["2026-12-22", "06:30", 10, "with a friend", ""]]);
+  assert.equal(timedOf(f).every((s) => s.ritual && s.name === "Walk"), true);
+  // The running line is finished even when its words were changed: it's the only record.
+  const run: Entry = { start: "2026-12-26 07:00", end: null, minutes: 0, what: "gym", title: "Walk", link: "", kind: "ritual" };
+  const end = { ...run, end: "2026-12-26 07:40", minutes: 40 };
+  assert.ok(changeTask(note, run, end, "4 km").text.includes("- 2026-12-26 07:00 → 07:40 · 40m · park. Done: 4 km\n"));
+  assert.equal(changeTask(note, { ...run, kind: "note" }, { ...end, kind: "note" }).result, "edited");
+});
+
+test("a forgotten day is added without a time, in its place, and taken out again", () => {
+  const note = "## Time log\n- 2026-12-26 07:00 ✓ 30m\n- 2026-12-24 07:00 ✓ 30m\n";
+  const more = tickInNote(note, "## Time log", "2026-12-25", "", 20, "Done: far");
+  assert.equal(more, note.replace("- 2026-12-24", "- 2026-12-25 ✓ 20m · Done: far\n- 2026-12-24"));
+  assert.equal(tickInNote(more, "## Time log", "2026-12-25", "", 45, ""), more.replace("20m · Done: far", "45m"));
+  assert.equal(tickInNote(more, "## Time log", "2026-12-25", "", 0), note);
+  const mixed = "- 2026-12-18 ✓ 5m\n- 2026-12-24 18:00 → 18:20 · 20m\n- 2026-12-26 07:00 → now\nmine\n- 2026-12-24 ✓ 5m\n- 2026-12-25 06:00 ✓ 5m\n  - detail";
+  assert.equal(sortTimes(mixed), "- 2026-12-26 07:00 → now\n- 2026-12-24 18:00 → 18:20 · 20m\n- 2026-12-18 ✓ 5m\nmine\n- 2026-12-25 06:00 ✓ 5m\n- 2026-12-24 ✓ 5m\n  - detail");
+  const day = tickRitual("## Log\n- 09:00-09:10 **Tea** _10 min_\n", "## Log", "", "Walk", 20, "[[Walk]]");
+  assert.ok(day.endsWith("_10 min_\n- ✓ [[Walk]] _20 min_ (routine)\n"));
+  assert.ok(linkRitualLine(day, "Walk", "[[W|note]]", "[[Walk]]").includes("(routine) · [[W|note]]"));
+  assert.equal(tickRitual(day, "## Log", "", "Walk", 0, "[[Walk]]"), "## Log\n- 09:00-09:10 **Tea** _10 min_\n");
+});
+
+test("a routine's days can change without losing or bending its history", () => {
+  const p = (over: Partial<Practice> = {}): Practice => ({ name: "Walk", minutes: 30, from: "2026-12-01", to: "9999-12-31", goal: 24, schedule: { kind: "daily" }, why: "calm", ...over });
+  const did = [{ date: "2026-12-02", name: "Walk", minutes: 30 }];
+  // Same days: one plan, changed in place.
+  assert.deepEqual(editPlans([p()], p(), p({ minutes: 45 }), TODAY, false), [p({ minutes: 45 })]);
+  // New days count from today; the days before keep their rule.
+  const week: Schedule = { kind: "week", days: [1] };
+  const split = editPlans([p()], p(), p({ schedule: week }), TODAY, false);
+  assert.deepEqual(split.map((x) => [x.from, x.to, x.schedule.kind]), [["2026-12-01", "2026-12-24", "daily"], [TODAY, "9999-12-31", "week"]]);
+  assert.equal(missedDays({ practices: split, sessions: did }, "Walk", TODAY).length, 23);
+  // It was a mistake from the start: only Mondays ever counted.
+  assert.deepEqual(missedDays({ practices: editPlans([p()], p(), p({ schedule: week }), TODAY, true), sessions: did }, "Walk", TODAY), ["2026-12-14", "2026-12-07"]);
+  // Ended, then taken up again: the rest between isn't missed.
+  const over = p({ to: "2026-12-10" });
+  assert.deepEqual(editPlans([over], over, p(), TODAY, false).map((x) => [x.from, x.to]), [["2026-12-01", "2026-12-10"], [TODAY, "9999-12-31"]]);
+  assert.throws(() => editPlans([over], p(), p({ minutes: 5 }), TODAY, false));
+  assert.equal(retitle("# Walk\n\n**Why:** calm\n\n# Walk", { name: "Walk", why: "calm" }, { name: "Stroll", why: "health" }), "# Stroll\n\n**Why:** health\n\n# Walk");
+});
+
+test("the old records move into each routine's note, all of them, and twice changes nothing", () => {
+  const old = "# Practice\n\nMy rules.\n\n## Practising\n\n- Sit (calm) [kind:: Spirit] [mins:: 5] [from:: 2026-12-01] [to:: 2026-12-24] [goal:: 19] [why:: Calm]\n- Sit (calm) [mins:: 5] [from:: 2026-12-25] [to:: 9999-12-31] [goal:: 24] [on:: Mon] [why:: Calm]\n\n## Log\n\n- 2026-12-22 [did:: Sit (calm)] [mins:: 5] knees hurt\n- 2026-12-23 [did:: Sit (calm)] [mins:: 45]\n- 2026-12-24 [did:: Gone] [mins:: 7]\n";
+  const s = (day: string, a: string, b: string, minutes: number, over: Partial<FocusSession> = {}): FocusSession => ({ start: `${day} ${a}`, end: `${day} ${b}`, minutes, name: "Sit calm", ritual: true, note: null, ...over });
+  const log = [s("2026-12-23", "06:00", "06:30", 30), s("2026-12-23", "09:00", "09:30", 30, { name: "Paper", ritual: false }), s("2026-12-20", "23:50", "", 20, { end: "2026-12-21 00:10" })];
+  const all = oldRecords(old, log, cleanName);
+  assert.deepEqual([...all].map(([n, r]) => [n, r.practices.length, r.sessions.length, r.timed.length]), [["Sit (calm)", 2, 2, 2], ["Gone", 0, 1, 0]]);
+  const sit = all.get("Sit (calm)");
+  assert.ok(sit);
+  // One of its times is in the note already, with your words.
+  const note = "---\ntype: routine\n---\n\n# Sit (calm)\n\n**Why:** Calm\n**Record:** [[Practice]]\n\n## Notes\n\n## Time log\n- 2026-12-23 06:00 → 06:30 · 30m · slow\n";
+  assert.equal(holdsOldRecords(note, "Sit (calm)", "Sit (calm)", sit), false);
+  const one = withOldRecords(note, "Sit (calm)", sit, "## Time log");
+  assert.equal(holdsOldRecords(one, "Sit (calm)", "Sit (calm)", sit), true);
+  assert.equal(withOldRecords(one, "Sit (calm)", sit, "## Time log"), one);
+  assert.deepEqual(bookOf([read(one, "Sit (calm)")]).sessions.map((x) => [x.date, x.minutes]), [["2026-12-20", 20], ["2026-12-22", 5], ["2026-12-23", 45]]);
+  assert.ok(one.includes("06:30 · 30m · slow") && one.includes("### 2026-12-22\n\nknees hurt") && !one.includes("Record"));
+  // Another routine's note under that name is refused.
+  assert.equal(holdsOldRecords(one, "Sit (calm)", "Sit calm", sit), false);
+  assert.equal(withoutOldRecords(old), "# Practice\n\nMy rules.\n");
+  assert.ok(withoutOldRecords(old.replace("## Log\n", "## Log\n\nmy words\n")).endsWith("My rules.\n\n## Log\n\nmy words\n"));
+  assert.equal(withoutOldRecords("## Log\n"), "## Log\n");
+  const f = `# Focus Log\n\n${log.map(formatFocus).join("\n")}\n`;
+  assert.deepEqual(parseFocusLog(withoutRoutines(f)).map((x) => x.name), ["Paper"]);
+});
+
 test("a weekly ritual is due from its day until done, and is one promise a week", () => {
   // 2026-12-20 and 27 are Sundays.
-  const p: Practice = { name: "Finance check", kind: "Craft", minutes: 20, from: "2026-12-10", to: "9999-12-31", goal: 3, schedule: { kind: "week", days: [0] }, why: "Know where I stand" };
-  const text = addPractice("## Practising\n\n## Log\n", p);
-  assert.match(text, /\[on:: Sun\]/);
-  const none = parseBook(text);
-  assert.deepEqual(none.practices, [p]);
+  const p: Practice = { name: "Finance check", minutes: 20, from: "2026-12-10", to: "9999-12-31", goal: 3, schedule: { kind: "week", days: [0] }, why: "Know where I stand" };
+  const none = bookOf([read(noteOf(p, 20), p.name)]);
+  assert.deepEqual(none.practices, [{ ...p, goal: none.practices[0]?.goal }]);
   assert.equal(lastDue(p, "2026-12-12"), null);
   assert.equal(lastDue(p, "2026-12-26"), "2026-12-20");
   assert.equal(isDue(none, p, "2026-12-12"), false);
   assert.equal(isDue(none, p, "2026-12-23"), true);
-  const late = parseBook(setSession(text, { date: "2026-12-22", name: p.name, minutes: 20 }));
+  const late = bookOf([read(noteOf(p, 20, "2026-12-22"), p.name)]);
   assert.equal(isDue(late, p, "2026-12-23"), false);
   assert.equal(isDue(late, p, "2026-12-27"), true);
   assert.equal(tally(none, p, "2026-12-23").missedYesterday, false);
@@ -411,12 +503,12 @@ test("monthly turns land right in short months", () => {
 });
 
 test("twice a week and monthly: each turn is its own promise, late still counts", () => {
-  const base = { kind: "Body" as const, minutes: 20, from: "2026-12-01", to: "9999-12-31", goal: 3, why: "Strong" };
+  const base = { minutes: 20, from: "2026-12-01", to: "9999-12-31", goal: 3, why: "Strong" };
   const twice: Practice = { ...base, name: "Exercise", schedule: { kind: "week", days: [1, 4] } };
   // Mondays 21 and 28 Dec, Thursday 24 Dec 2026.
-  const did = (p: Practice, ...dates: string[]) => parseBook(dates.reduce((t, date) => setSession(t, { date, name: p.name, minutes: 20 }), addPractice("## Practising\n\n## Log\n", p)));
+  const did = (p: Practice, ...dates: string[]) => bookOf([read(noteOf(p, 20, ...dates), p.name)]);
   const b = did(twice, "2026-12-22");
-  assert.deepEqual(b.practices, [twice]);
+  assert.deepEqual(b.practices.map((x) => x.schedule), [twice.schedule]);
   assert.deepEqual(["2026-12-21", "2026-12-23", "2026-12-24", "2026-12-26"].map((d) => isDue(b, twice, d)), [false, false, true, true]);
   assert.deepEqual(discipline(b, [], "2026-12-27", 7), { kept: 1, promised: 2, percent: 50 });
   const monthly: Practice = { ...base, name: "Savings", from: "2026-12-26", schedule: { kind: "month", day: 1 } };

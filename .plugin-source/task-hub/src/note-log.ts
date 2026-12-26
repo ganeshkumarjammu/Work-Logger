@@ -1,6 +1,6 @@
 import { asHeading, eolOf, findHeading, insertUnderHeading, outsideCode, replaceLine } from "../../shared/sections";
 import { duration } from "../../shared/clock";
-import { formatEst, TIME_BLOCK } from "./parse";
+import { formatEst, minutesOf, TIME_BLOCK } from "./parse";
 
 /** The lines Task Hub writes in your own notes. Pure: text in, text out. */
 
@@ -95,7 +95,7 @@ export function removeFinished(text: string, name: string): string {
 }
 
 /** "- 06:30 ✓ [[Exercise]] _10 min_ (routine)": done, but not timed. `who` is the link to its note, or its name. */
-export const tickedLine = (clock: string, who: string, minutes: number): string => `- ${clock} ✓ ${who} _${duration(minutes)}_ (routine)`;
+export const tickedLine = (clock: string, who: string, minutes: number): string => `- ${clock ? `${clock} ` : ""}✓ ${who} _${duration(minutes)}_ (routine)`;
 
 /** A routine's line may end with a link to what you wrote about it. */
 /** "ritual" is what versions before 1.22 wrote. */
@@ -103,7 +103,7 @@ const RITUAL_END = /\((?:ritual|routine)\)( · .*)?\s*$/;
 
 /** Adds that link to the routine's last line of the day, once. No line yet: nothing changes. */
 export function linkRitualLine(text: string, name: string, link: string, own = name): string {
-  const mine = text.split(/\r?\n/).filter((l) => /^- \d{2}:\d{2}/.test(l) && RITUAL_END.test(l) && [`✓ ${name} _`, `**${name}**`, `**${name} › `, `✓ ${own} _`, `**${own}**`, `${own} › `].some((x) => l.includes(x)));
+  const mine = text.split(/\r?\n/).filter((l) => /^- (?:\d{2}:\d{2}|✓)/.test(l) && RITUAL_END.test(l) && [`✓ ${name} _`, `**${name}**`, `**${name} › `, `✓ ${own} _`, `**${own}**`, `${own} › `].some((x) => l.includes(x)));
   const last = mine[mine.length - 1];
   if (last === undefined || mine.some((l) => RITUAL_END.exec(l)?.[1] !== undefined)) return text;
   return replaceLine(text, last, `${last.trimEnd()} · ${link}`) ?? text;
@@ -141,25 +141,115 @@ export function withDayNote(text: string, heading: string, day: string, words: s
   return lines.join(eol);
 }
 
+/** The time is left out for a day you add later and don't remember it. */
+const TICK = /^- (?:(\d{2}:\d{2}) )?✓ /;
+
 /** One line per routine a day: the old one goes, the new one comes. `minutes` 0 only removes it. */
 export function tickRitual(text: string, heading: string, clock: string, name: string, minutes: number, own = name): string {
-  const old = text.split(/\r?\n/).find((l) => /^- \d{2}:\d{2} ✓ /.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`✓ ${own} _`)) && RITUAL_END.test(l));
-  if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(old.slice(2, 7), own, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
+  const old = text.split(/\r?\n/).find((l) => TICK.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`✓ ${own} _`)) && RITUAL_END.test(l));
+  if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(TICK.exec(old)?.[1] ?? "", own, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
   const base = old === undefined ? text : (replaceLine(text, old, null) ?? text);
   return minutes > 0 ? insertUnderHeading(base, heading, tickedLine(clock, own, minutes)) : base;
 }
 
 // ---------- inside the task's own note ----------
 
-/** In a routine's own note: "- 2026-12-26 06:30 ✓ 10m", one a day, for a day it was ticked and not timed. 0 takes it out. */
-export function tickInNote(text: string, heading: string, day: string, clock: string, minutes: number): string {
-  const old = text.split(/\r?\n/).find((l) => l.startsWith(`- ${day} `) && /^- \S+ \d{2}:\d{2} ✓ /.test(l));
+const LENGTH = String.raw`(?:\d+h(?: \d+m)?|\d+m)`;
+const NOTE_TICK = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) (?:(\d{2}:\d{2}) )?✓ (${LENGTH})(?: ·)?\s*(.*)$`);
+const NOTE_TIME = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) → ((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}) · (${LENGTH})(?: \[mins:: \d+\])?(?: ·)?\s*(.*)$`);
+
+/**
+ * In a routine's own note: "- 2026-12-26 06:30 ✓ 10m", one a day, for a day it was ticked and not timed. 0 takes it out.
+ * `words` replaces what's written after the length; without it, that stays.
+ */
+export function tickInNote(text: string, heading: string, day: string, clock: string, minutes: number, words?: string): string {
+  const old = text.split(/\r?\n/).find((l) => l.startsWith(`- ${day} `) && NOTE_TICK.test(l));
+  const line = (at: string, rest: string): string => `- ${day} ${at ? `${at} ` : ""}✓ ${formatEst(minutes)}${rest}`;
+  const own = words === undefined ? null : words ? ` · ${words}` : "";
   if (old !== undefined) {
-    // Words you added after the time stay.
-    const rest = old.replace(/^- \S+ \d{2}:\d{2} ✓ (?:\d+h(?: \d+m)?|\d+m)/, "");
-    return replaceLine(text, old, minutes > 0 ? `- ${day} ${old.slice(13, 18)} ✓ ${formatEst(minutes)}${rest}` : null) ?? text;
+    const kept = old.replace(new RegExp(String.raw`^- \S+ (?:\d{2}:\d{2} )?✓ ${LENGTH}`), "");
+    return replaceLine(text, old, minutes > 0 ? line(NOTE_TICK.exec(old)?.[2] ?? "", own ?? kept) : null) ?? text;
   }
-  return minutes > 0 ? insertUnderHeading(text, heading, `- ${day} ${clock} ✓ ${formatEst(minutes)}`, "auto-newest") : text;
+  if (minutes <= 0) return text;
+  // Without a time it's put where the start of that day belongs.
+  const placed = line(clock || "00:00", own ?? "");
+  const out = insertUnderHeading(text, heading, placed, "auto-newest");
+  return clock ? out : (replaceLine(out, placed, line("", own ?? "")) ?? out);
+}
+
+/** What you set out to do, and what came of it: "Park, 2 rounds. Done: 3 km". */
+export const joinSaid = (what: string, got: string): string => [what, got ? `Done: ${got}` : ""].filter((s) => s !== "").join(". ");
+export function splitSaid(words: string): { what: string; got: string } {
+  const m = /^(?:(.*?)\. )?Done: (.*)$/.exec(words.trim());
+  return m ? { what: m[1] ?? "", got: m[2] ?? "" } : { what: words.trim(), got: "" };
+}
+
+export interface RoutineLines {
+  /** Start and end as "YYYY-MM-DD HH:mm". One still running isn't here. */
+  timed: { start: string; end: string; minutes: number; words: string }[];
+  /** By day. */
+  ticks: Map<string, { clock: string; minutes: number; words: string }>;
+}
+
+/** Each time it was done. The length written on the line counts, also when you changed it by hand. */
+export function routineLines(text: string): RoutineLines {
+  const out: RoutineLines = { timed: [], ticks: new Map() };
+  const lines = text.split(/\r?\n/);
+  const open = outsideCode(lines);
+  lines.forEach((l, i) => {
+    if (open[i] !== true) return;
+    const t = NOTE_TIME.exec(l);
+    if (t) {
+      const start = t[1] ?? "";
+      const end = t[2] ?? "";
+      out.timed.push({ start, end: end.length > 5 ? end : `${start.slice(0, 10)} ${end}`, minutes: minutesOf(t[3] ?? ""), words: (t[4] ?? "").trim() });
+    }
+    const k = NOTE_TICK.exec(l);
+    if (k) out.ticks.set(k[1] ?? "", { clock: k[2] ?? "", minutes: minutesOf(k[3] ?? ""), words: (k[4] ?? "").trim() });
+  });
+  return out;
+}
+
+const NOTE_AT = /^- (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))? (?:→|✓) /;
+
+/** A routine's times, newest first. Lines of yours between them stay where they are, and only times next to each other change places. */
+export function sortTimes(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const open = outsideCode(lines);
+  const key = (i: number): string | null => {
+    const m = open[i] === true ? NOTE_AT.exec(lines[i] ?? "") : null;
+    return m ? `${m[1] ?? ""} ${m[2] ?? ""}` : null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    let end = i;
+    while (key(end) !== null) end++;
+    if (end - i < 2) continue;
+    const run = lines.slice(i, end).map((l, n) => ({ l, k: key(i + n) ?? "" })).sort((a, z) => z.k.localeCompare(a.k));
+    lines.splice(i, end - i, ...run.map((r) => r.l));
+    i = end;
+  }
+  return lines.join(eolOf(text));
+}
+
+/** Takes the finished line that began at `start` out of a routine's note. */
+export function dropTimed(text: string, start: string): string {
+  const line = text.split(/\r?\n/).find((l) => NOTE_TIME.exec(l)?.[1] === start);
+  return line === undefined ? text : (replaceLine(text, line, null) ?? text);
+}
+
+/** The title and the reason at the top of a routine's note, after either was changed. */
+export function retitle(text: string, from: { name: string; why: string }, to: { name: string; why: string }): string {
+  const lines = text.split(/\r?\n/);
+  const open = outsideCode(lines);
+  const at = (test: (l: string) => boolean): number => lines.findIndex((l, i) => open[i] === true && test(l));
+  const title = at((l) => l.trim() === `# ${from.name}`);
+  if (title >= 0) lines[title] = `# ${to.name}`;
+  const why = at((l) => /^\*\*Why:\*\* /.test(l));
+  if (from.why !== to.why && to.why) {
+    if (why >= 0) lines[why] = `**Why:** ${to.why}`;
+    else if (title >= 0) lines.splice(title + 1, 0, "", `**Why:** ${to.why}`);
+  }
+  return lines.join(eolOf(text));
 }
 
 const SUMMARY = "## Summary";
@@ -195,7 +285,7 @@ const field = (e: Entry): string => (minsOf(e) ? ` ${minsOf(e)}` : "");
 
 /** "- 2026-12-26 11:20 → 12:05 · 45m · Step 1: free hours. Done: counted 6 days" */
 export function taskLine(e: Entry, got = ""): string {
-  const said = [e.what, got ? `Done: ${got}` : ""].filter((s) => s !== "").join(". ");
+  const said = joinSaid(e.what, got);
   return `- ${e.start} → ${span(e)}${field(e)}${said ? ` · ${said}` : ""}`;
 }
 
@@ -205,15 +295,17 @@ export function changeTask(text: string, from: Entry, to: Entry | null, got = ""
   const head = `- ${from.start} → ${span(from)}`;
   const after = (l: string): string => l.slice(head.length).replace(MINS, "").trimEnd();
   const same = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.startsWith(head) && /^( ·|$)/.test(after(l)));
-  const hit = same.find(({ l }) => (from.what === "" ? true : after(l).startsWith(` · ${from.what}`)));
+  const said = (l: string): boolean => from.what === "" || after(l).startsWith(` · ${from.what}`);
+  // A routine's note is its only record, so its line is always finished, whatever you made of the words.
+  const hit = same.find(({ l }) => said(l)) ?? (from.kind === "ritual" ? same[0] : undefined);
   if (!hit) return { text, result: same.length > 0 ? "edited" : "missing" };
   if (to === null) lines.splice(hit.i, 1);
   else {
     let rest = after(hit.l);
-    if (from.what !== to.what) {
+    if (from.what !== to.what && said(hit.l)) {
       const kept = from.what === "" ? rest.replace(/^ · /, "") : rest.slice(3 + from.what.length).replace(/^\. /, "");
-      const said = [to.what, kept].filter((s) => s !== "").join(". ");
-      rest = said ? ` · ${said}` : "";
+      const words = [to.what, kept].filter((s) => s !== "").join(". ");
+      rest = words ? ` · ${words}` : "";
     }
     if (got) rest = rest ? `${rest}. Done: ${got}` : ` · Done: ${got}`;
     lines[hit.i] = `- ${to.start} → ${span(to)}${field(to)}${rest}`;

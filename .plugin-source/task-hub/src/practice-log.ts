@@ -1,13 +1,12 @@
 import { addDays, type DayEntry } from "./insight";
 import { cleanListName } from "./model";
+import type { FocusSession } from "./diary";
 import { formatEst } from "./parse";
 import { fallsOn, formatSchedule, nearest, parseSchedule, type Schedule } from "./schedule";
 
-/** Practices repeat, so they're counted, not finished. Pure logic; the note is the only store. */
+/** Practices repeat, so they're counted, not finished. Pure logic; each routine's own note is the only store. */
 export interface Practice {
   name: string;
-  /** Older lines name a part of life here. New ones don't; an old one is kept as it is. */
-  kind: string | null;
   minutes: number;
   from: string;
   to: string;
@@ -23,7 +22,8 @@ export interface Session {
   minutes: number;
 }
 
-const PRACTICE = /^- (.+?)(?: \[kind:: ([^\]]+)\])? \[mins:: (\d+)\] \[from:: (\d{4}-\d{2}-\d{2})\] \[to:: (\d{4}-\d{2}-\d{2})\] \[goal:: (\d+)\](?: \[on:: ([^\]]+)\])?(?: \[why:: ([^\]]*)\])?\s*$/;
+/** The lines of the one Practice note that held everything before 1.27. */
+const PRACTICE = /^- (.+?)(?: \[kind:: [^\]]+\])? \[mins:: (\d+)\] \[from:: (\d{4}-\d{2}-\d{2})\] \[to:: (\d{4}-\d{2}-\d{2})\] \[goal:: (\d+)\](?: \[on:: ([^\]]+)\])?(?: \[why:: ([^\]]*)\])?\s*$/;
 const SESSION = /^- (\d{4}-\d{2}-\d{2}) \[did:: ([^\]]+)\] \[mins:: (\d+)\]/;
 
 /** The end date of a daily routine: it has none. */
@@ -32,38 +32,62 @@ export const isRitual = (p: Practice): boolean => p.to === FOREVER;
 
 export const practiceName = cleanListName;
 
-export function formatPractice(p: Practice): string {
-  const on = formatSchedule(p.schedule);
-  return `- ${p.name}${p.kind === null ? "" : ` [kind:: ${p.kind}]`} [mins:: ${p.minutes}] [from:: ${p.from}] [to:: ${p.to}] [goal:: ${p.goal}]${on === null ? "" : ` [on:: ${on}]`}${p.why ? ` [why:: ${p.why}]` : ""}`;
-}
-
-export function formatSession(s: Session): string {
-  return `- ${s.date} [did:: ${s.name}] [mins:: ${s.minutes}]`;
-}
-
 export interface PracticeBook {
   practices: Practice[];
   sessions: Session[];
 }
 
-export function parseBook(text: string): PracticeBook {
-  const practices: Practice[] = [];
-  const sessions: Session[] = [];
+/** One routine, as the notes before 1.27 knew it. */
+export interface OldRecords {
+  practices: Practice[];
+  /** One total a day, and anything you wrote after it. */
+  sessions: (Session & { words: string })[];
+  timed: FocusSession[];
+}
+
+function parseOld(line: string): { practice: Practice } | { session: Session & { words: string } } | null {
+  const s = SESSION.exec(line);
+  if (s) return { session: { date: s[1] ?? "", name: (s[2] ?? "").trim(), minutes: Number(s[3]), words: line.replace(SESSION, "").trim() } };
+  const p = PRACTICE.exec(line);
+  const schedule = p ? parseSchedule(p[6]) : null;
+  if (!p || schedule === null) return null;
+  return { practice: { name: (p[1] ?? "").trim(), minutes: Number(p[2]), from: p[3] ?? "", to: p[4] ?? "", goal: Number(p[5]), schedule, why: (p[7] ?? "").trim() } };
+}
+
+/** Everything in the old notes, by routine. `clean` = how the Focus Log wrote a name. */
+export function oldRecords(text: string, focus: readonly FocusSession[], clean: (name: string) => string): Map<string, OldRecords> {
+  const out = new Map<string, OldRecords>();
+  const of = (name: string): OldRecords => {
+    const r = out.get(name) ?? { practices: [], sessions: [], timed: [] };
+    out.set(name, r);
+    return r;
+  };
   for (const line of text.split(/\r?\n/)) {
-    const s = SESSION.exec(line);
-    if (s) {
-      sessions.push({ date: s[1] ?? "", name: (s[2] ?? "").trim(), minutes: Number(s[3]) });
-      continue;
-    }
-    const p = PRACTICE.exec(line);
-    if (!p) continue;
-    const schedule = parseSchedule(p[7]);
-    if (schedule === null) continue;
-    practices.push({
-      name: (p[1] ?? "").trim(), kind: p[2] ?? null, minutes: Number(p[3]), from: p[4] ?? "", to: p[5] ?? "", goal: Number(p[6]), schedule, why: (p[8] ?? "").trim(),
-    });
+    const r = parseOld(line);
+    if (r === null) continue;
+    if ("practice" in r) of(r.practice.name).practices.push(r.practice);
+    else of(r.session.name).sessions.push(r.session);
   }
-  return { practices, sessions };
+  for (const s of focus) if (s.ritual) of([...out.keys()].find((n) => clean(n) === s.name) ?? s.name).timed.push(s);
+  return out;
+}
+
+/** The old note without those lines. Everything else in it is yours. */
+export function withoutOldRecords(text: string): string {
+  const all = text.split("\n");
+  const kept = all.filter((l) => parseOld(l.trimEnd()) === null);
+  if (kept.length === all.length) return text;
+  // Their two headings go as well, unless something of yours is under them.
+  const empty = (i: number): boolean => {
+    const next = kept.findIndex((l, n) => n > i && l.trim() !== "");
+    return next < 0 || /^#{1,2} /.test(kept[next] ?? "");
+  };
+  const gone = new Set<number>();
+  kept.forEach((l, i) => {
+    if (!/^## (?:practising|log)\s*$/i.test(l) || !empty(i)) return;
+    for (let n = i; n < kept.length && (n === i || (kept[n] ?? "").trim() === ""); n++) gone.add(n);
+  });
+  return `${kept.filter((_, i) => !gone.has(i)).join("\n").trimEnd()}\n`;
 }
 
 export const activePractices = (b: PracticeBook, today: string): Practice[] => b.practices.filter((p) => p.from <= today && p.to >= today);
@@ -159,28 +183,6 @@ export function focusedMinutes(b: PracticeBook, days: readonly DayEntry[], from:
   return days.filter((e) => inside(e.date)).reduce((n, e) => n + e.focus, 0) + b.sessions.filter((s) => inside(s.date)).reduce((n, s) => n + s.minutes, 0);
 }
 
-/** Adds, changes or (minutes = 0) removes that day's session. One session per practice per day. */
-export function setSession(text: string, s: Session): string {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const lines = text.split(/\r?\n/);
-  const at = lines.findIndex((l) => {
-    const m = SESSION.exec(l);
-    return m?.[1] === s.date && m[2]?.trim() === s.name;
-  });
-  if (at >= 0) {
-    if (s.minutes === 0) lines.splice(at, 1);
-    // Anything you wrote after the fields stays.
-    else lines[at] = `${formatSession(s)}${(lines[at] ?? "").replace(SESSION, "")}`;
-    return lines.join(eol);
-  }
-  return s.minutes === 0 ? text : underHeading(lines, "log", "Log", formatSession(s), eol);
-}
-
-export function addPractice(text: string, p: Practice): string {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  return underHeading(text.split(/\r?\n/), "practising", "Practising", formatPractice(p), eol);
-}
-
 /** The same practice, ended. Stopping on a day you already practised keeps that day. */
 export function ended(p: Practice, today: string, didToday: boolean): Practice {
   const last = didToday ? today : addDays(today, -1);
@@ -188,24 +190,44 @@ export function ended(p: Practice, today: string, didToday: boolean): Practice {
   return { ...p, to: last };
 }
 
-/** Swaps one practice line for another, exact match only. */
-export function replacePractice(text: string, from: Practice, to: Practice): string {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const lines = text.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trimEnd() === formatPractice(from));
-  if (at < 0) throw new Error(`“${from.name}” changed in the practice note. Try again.`);
-  lines[at] = formatPractice(to);
-  return lines.join(eol);
+const sameSchedule = (a: Schedule, b: Schedule): boolean => formatSchedule(a) === formatSchedule(b);
+export const samePlan = (a: Practice, b: Practice): boolean => sameSchedule(a.schedule, b.schedule) && a.minutes === b.minutes && a.from === b.from && a.to === b.to && a.goal === b.goal;
+
+/** One plan swapped for another, or taken out. Throws when it has changed meanwhile. */
+export function replacePlan(plans: readonly Practice[], from: Practice, to: Practice | null): Practice[] {
+  const at = plans.findIndex((p) => samePlan(p, from));
+  if (at < 0) throw new Error(`the plan of “${from.name}” has changed meanwhile. Try again.`);
+  return plans.flatMap((p, i) => (i !== at ? [p] : to ? [to] : []));
 }
 
-function underHeading(lines: string[], key: string, title: string, line: string, eol: string): string {
-  const start = lines.findIndex((l) => l.replace(/^#+\s*/, "").trim().toLowerCase() === key && l.startsWith("#"));
-  if (start < 0) return `${lines.join(eol).replace(/\s*$/, "")}${eol}${eol}## ${title}${eol}${eol}${line}${eol}`;
-  let at = start;
-  for (let i = start + 1; i < lines.length && !/^#{1,6}\s/.test(lines[i] ?? ""); i++) if (/^- /.test(lines[i] ?? "")) at = i;
-  if (at === start) lines.splice(start + 1, 0, "", line);
-  else lines.splice(at + 1, 0, line);
-  return lines.join(eol);
+/**
+ * The plans of a routine after its details changed. New days that count from today leave the days before as they were:
+ * the old plan ends yesterday and a new one begins. `always` = the old days were a mistake, so they never counted.
+ */
+export function editPlans(plans: readonly Practice[], from: Practice, to: Practice, today: string, always: boolean): Practice[] {
+  // Ended before, and going on again: the time in between was a rest, not missed days.
+  if (from.to < today && from.to >= from.from && to.to >= today && !always) return [...replacePlan(plans, from, from), { ...to, from: today }];
+  if (sameSchedule(from.schedule, to.schedule) || always || from.from >= today || from.to < today) return replacePlan(plans, from, to);
+  return [...replacePlan(plans, from, { ...from, to: addDays(today, -1) }), { ...to, from: today }];
+}
+
+/** One time a routine was done. */
+export interface RoutineEntry {
+  day: string;
+  /** "HH:mm", or "" for a day added without one. */
+  clock: string;
+  /** "YYYY-MM-DD HH:mm" when it was timed; null when it was only ticked. */
+  end: string | null;
+  minutes: number;
+  what: string;
+  got: string;
+}
+
+/** Days it was due and not done, newest first. Today isn't over yet. */
+export function missedDays(b: PracticeBook, name: string, today: string): string[] {
+  const book: PracticeBook = { practices: b.practices.filter((p) => p.name === name), sessions: b.sessions.filter((s) => s.name === name) };
+  const marks = linesBetween(book, "0000-01-01", "9999-12-31", today)[0]?.marks ?? new Map<string, DayMark>();
+  return [...marks].filter(([, m]) => m === "missed").map(([d]) => d).sort().reverse();
 }
 
 export type DayMark = "done" | "missed" | "open";

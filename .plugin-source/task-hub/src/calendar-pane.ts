@@ -117,7 +117,7 @@ export class CalendarPane {
   private renderDay(page: HTMLElement, items: readonly DayItem[], all: readonly Task[], day: string, today: string): void {
     const { host } = this;
     const rituals = ritualsOn(host.plugin.practice.book, day, today);
-    const did = diary(day, host.plugin.focusLog.sessions, host.plugin.practice.book, all);
+    const did = diary(day, host.plugin.timeline(), host.plugin.practice.book, all);
     const count = [[items.length, "to do"], [rituals.length, rituals.length === 1 ? "routine" : "routines"], [did.rows.length, "done"]].filter(([n]) => n !== 0).map(([n, word]) => `${n} ${word}`).join(" · ");
     const sec = foldSection(page, host, { key: "cal-day", tone: day === today ? "now" : day < today ? "done" : "doing", title: `${longDay.format(at(day))}${day === today ? ", today" : ""}`, count: count || "nothing yet" });
     if (day >= today) this.renderAdd(sec, day);

@@ -1,4 +1,4 @@
-import { Modal, TFile, normalizePath, type App } from "obsidian";
+import { Modal, type App } from "obsidian";
 import { cheer, tickPlace } from "./celebrate";
 import { shortDate } from "./diary";
 import { addDays, daysBetween } from "./insight";
@@ -6,43 +6,17 @@ import { minuteChoices } from "./focus-modals";
 import { cleanFieldText, type Undo } from "./model";
 import { formatEst } from "./parse";
 import {
-  FOREVER, activePractices, addPractice, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, parseBook, practiceName, replacePractice, setSession, tally, runNow, turns, yearLines, type Practice, type PracticeBook,
+  FOREVER, activePractices, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, practiceName, replacePlan, tally, runNow, yearLines, type Practice, type PracticeBook,
 } from "./practice-log";
-import { LAST_DAY, WEEKDAYS, describeSchedule, type Schedule } from "./schedule";
+import { choices } from "../../shared/time-field";
+import { usualGoal } from "./routine-file";
+import { RoutineTimesModal } from "./routine-times";
+import { LAST_DAY, WEEKDAYS, describeSchedule, formatSchedule, type Schedule } from "./schedule";
 import { RitualNoteModal } from "./ritual-note";
-import type { TaskHubSettings } from "./settings";
+import type TaskHubPlugin from "./main";
 import { openEntries } from "./move-menu";
 import { timeSelect } from "./time-select";
 import { button, fact, foldSection, lineRow, todayIso, type PaneHost } from "./ui";
-
-/** Reads and rewrites the one practice note. */
-export class PracticeStore {
-  book: PracticeBook = { practices: [], sessions: [] };
-
-  constructor(private readonly app: App, private readonly settings: () => TaskHubSettings) {}
-
-  path(): string {
-    const p = normalizePath(this.settings().practiceFile);
-    return p.endsWith(".md") ? p : `${p}.md`;
-  }
-
-  async reload(): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(this.path());
-    this.book = file instanceof TFile ? parseBook(await this.app.vault.cachedRead(file)) : { practices: [], sessions: [] };
-  }
-
-  async edit(fn: (text: string) => string): Promise<void> {
-    const path = this.path();
-    let file = this.app.vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) {
-      const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
-      file = await this.app.vault.create(path, "# Practice\n\n## Practising\n\n## Log\n");
-    }
-    if (!(file instanceof TFile)) throw new Error("The practice note could not be created.");
-    this.book = parseBook(await this.app.vault.process(file, fn));
-  }
-}
 
 /** Minutes of practice still to do today, so the day's plan counts them. */
 export function practiceMinutesLeft(book: PracticeBook, today: string): number {
@@ -68,17 +42,20 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
       for (const p of resting) button(line, `prac-early-${p.name}`, { label: `${p.name}, ${turnName(p, nextDue(p, today), today)}`, onClick: () => host.plugin.focusOnPractice(p) }, `${p.name}: next on ${turnName(p, nextDue(p, today), today)}. Start the timer now anyway`);
     }
   }
+  for (const { file, note } of store.all()) {
+    if (note.unread === null) continue;
+    const bad = sec.createDiv({ cls: "th-rest" });
+    bad.createSpan({ cls: "th-late", text: `${note.name}: its plan can't be read, so it isn't counted: “${note.unread}”` });
+    button(bad, `prac-bad-${note.name}`, { label: "Open its note", onClick: () => void host.plugin.openPath(file.path, -1, false) }, `Open the note of ${note.name}`);
+  }
   const daily = active.filter((p) => p.schedule.kind === "daily").length;
   if (daily > 2) sec.createEl("p", { cls: "th-hint", text: `${daily} a day is a lot. One or two get done; five get dropped.` });
   const foot = sec.createDiv({ cls: "th-foot" });
-  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new NewPracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
-    await store.edit((t) => addPractice(t, p));
-    await host.plugin.ritualNotes.ready(p);
-    host.plugin.record.routineSummaries();
+  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new PracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
+    await host.plugin.addRoutine(p);
     host.refresh();
   }).open() }, "Add a routine or practice");
   if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
-  if (store.book.practices.length > 0) button(foot, "practice-open", { label: "Practice note", icon: "file-text", onClick: () => void host.plugin.openPath(store.path(), -1, false) }, "Open the Practice note: every routine and its record live there");
   const { entries } = host.plugin.dayLog;
   const total = focusedMinutes(store.book, entries, today, today);
   const week = focusedMinutes(store.book, entries, addDays(today, -6), today);
@@ -91,6 +68,16 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   }
 }
 
+/** Everything about a routine can be changed here, one that has ended too. */
+export function openRoutineEdit(plugin: TaskHubPlugin, p: Practice): void {
+  const { practice } = plugin;
+  const never = !practice.book.sessions.some((s) => s.name === p.name) && plugin.focus.run?.practice !== p.name;
+  new PracticeModal(plugin.app, todayIso(), [], (to, always) => plugin.editRoutine(p, to, always), p, never ? async () => {
+    await plugin.ritualNotes.plans(p.name, () => []);
+    plugin.index.touch();
+  } : null).open();
+}
+
 /** A turn's day: "Sunday" for weekly ones, "1 Jan" for monthly ones. */
 const turnName = (p: Practice, day: string, today: string): string =>
   p.schedule.kind === "week" ? (WEEKDAYS[new Date(`${day}T00:00:00`).getDay()] ?? day) : shortDate(day, today.slice(0, 4));
@@ -101,20 +88,25 @@ const STRIP: Record<Schedule["kind"], number> = { daily: 14, week: 8, month: 12 
 function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string): void {
   const store = host.plugin.practice;
   const t = tally(store.book, p, today);
+  const timedToday = store.timed.filter((s) => s.name === p.name && s.start.startsWith(today));
+  const times = (): void => new RoutineTimesModal(host.plugin, p).open();
   /** Undo puts this day's session back as it was, and touches nothing else in the note. */
   const log = (minutes: number): void => {
     const at = tickPlace(ul, p.name);
     const before = t.today?.minutes ?? 0;
     const doc = ul.ownerDocument;
+    if (minutes === 0 && t.today !== null) {
+      void host.act(`Not done today: ${p.name}`, () => host.plugin.clearRoutineDay(p, today));
+      return;
+    }
     void host.act(minutes === 0 ? `Not done today: ${p.name}` : `${p.name}: ${formatEst(minutes)} today`, async (): Promise<Undo> => {
-      await store.edit((text) => setSession(text, { date: today, name: p.name, minutes }));
-      if (minutes > 0) await host.plugin.ritualNotes.ready(p);
-      host.plugin.record.ticked(p.name, minutes);
+      if (minutes > 0) await host.plugin.ritualNotes.make(p);
+      await host.plugin.record.ticked(p.name, minutes);
       host.plugin.record.routineSummaries();
       if (minutes > 0) await host.plugin.ritualNotes.relink(p.name, today);
       return async () => {
-        await store.edit((text) => setSession(text, { date: today, name: p.name, minutes: before }));
-        host.plugin.record.ticked(p.name, before);
+        await host.plugin.record.ticked(p.name, before);
+        host.plugin.record.routineSummaries();
       };
     }, minutes > 0 && before === 0).then((ok) => {
       if (!ok || minutes === 0 || before > 0 || !host.plugin.settings.celebrate) return;
@@ -149,9 +141,10 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   fact(facts, "clock", formatEst(p.minutes), goal);
 
   const year = yearLines({ practices: store.book.practices.filter((x) => x.name === p.name), sessions: store.book.sessions.filter((x) => x.name === p.name) }, Number(today.slice(0, 4)), today)[0];
+  const total = store.book.sessions.reduce((n, s) => n + (s.name === p.name ? s.minutes : 0), 0);
   if (p.why) more.prepend(createDiv({ cls: "th-row-why", text: p.why }));
   if (late) meta.createSpan({ cls: "th-late", text: late });
-  for (const words of [count, goal, t.minutes > 0 ? `${formatEst(t.minutes)} in total` : "", isRitual(p) ? "" : left === 1 ? "Last day" : `${left} days left`, year && year.percent !== null ? `${today.slice(0, 4)}: ${year.done} done, ${year.missed} missed, ${year.percent}%` : ""]) if (words) meta.createSpan({ text: words });
+  for (const words of [count, goal, total > 0 ? `${formatEst(total)} in total` : "", isRitual(p) ? "" : left === 1 ? "Last day" : `${left} days left`, year && year.percent !== null ? `${today.slice(0, 4)}: ${year.done} done, ${year.missed} missed, ${year.percent}%` : ""]) if (words) meta.createSpan({ text: words });
 
   // Its last turns as they really went: filled = done, hollow = missed.
   const strip: string[] = [];
@@ -165,29 +158,41 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   // Picking a time means "I did this much today", so before that it asks instead of showing a number.
   const done = meta.createDiv({ cls: "th-timed" });
   if (t.today) done.createSpan({ text: "Done today", attr: { "aria-hidden": "true" } });
-  timeSelect(done, { app: host.plugin.app, fk: `prac-min-${p.name}`, question: `How long did you do ${p.name} today?`, placeholder: "Log time", minutes: t.today?.minutes ?? null, max: 1439, onSet: log });
+  // Timed today: its start and end are what's changed, so every note stays right.
+  if (timedToday.length > 0) button(done, `prac-min-${p.name}`, { label: `${formatEst(t.today?.minutes ?? 0)} · Edit`, icon: "pencil", onClick: times }, `Edit today's times of ${p.name}`);
+  else timeSelect(done, { app: host.plugin.app, fk: `prac-min-${p.name}`, question: `How long did you do ${p.name} today?`, placeholder: "Log time", minutes: t.today?.minutes ?? null, max: 1439, onSet: log });
   button(side, `prac-note-${p.name}`, { label: "Write a note", icon: "pencil", iconOnly: true, onClick: () => new RitualNoteModal(host.plugin, p, today).open() }, `Write a note about ${p.name}`).title = "Write a note. It's kept in this routine's own note";
   if (timing) button(side, `prac-time-${p.name}`, { label: "Stop timer", icon: "square", primary: true, onClick: () => host.plugin.openStop() });
   else button(side, `prac-time-${p.name}`, { label: "Start", icon: "play", onClick: () => host.plugin.focusOnPractice(p) }, `Start the timer for ${p.name}`);
+  button(done, `prac-times-${p.name}`, { label: "Times", icon: "list", onClick: times }, `Every time of ${p.name}: edit, delete, or add a day you forgot`);
+  button(done, `prac-edit-${p.name}`, { label: "Edit routine", icon: "settings-2", onClick: () => openRoutineEdit(host.plugin, p) }, `Edit ${p.name}: name, days, goal, reason`);
   button(side, `prac-stop-${p.name}`, { label: "More", icon: "more-horizontal", iconOnly: true, onClick: (at) => openEntries(at, [
+    { title: "Edit times, or add a missed day…", icon: "list", run: times },
+    { title: "Edit this routine…", icon: "settings-2", run: () => openRoutineEdit(host.plugin, p) },
     { title: "Write a note…", icon: "pencil", run: () => new RitualNoteModal(host.plugin, p, today).open() },
     { title: "Open its note", icon: "file-text", run: () => void host.plugin.ritualNotes.open(p) },
     ...(p.to > today ? [{ title: isRitual(p) ? "End this routine" : "End this practice", icon: "archive", run: () => {
     void host.act(`Ended: ${p.name}`, async (): Promise<Undo> => {
       const stopped = ended(p, today, t.today !== null);
-      await store.edit((text) => replacePractice(text, p, stopped));
-      return () => store.edit((text) => replacePractice(text, stopped, p));
+      await host.plugin.ritualNotes.plans(p.name, (all) => replacePlan(all, p, stopped));
+      host.plugin.record.routineSummaries();
+      return async () => {
+        await host.plugin.ritualNotes.plans(p.name, (all) => replacePlan(all, stopped, p));
+        host.plugin.record.routineSummaries();
+      };
     });
   } }] : [])]) }, `More for ${p.name}`);
 }
 
-class NewPracticeModal extends Modal {
-  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice) => Promise<void>) {
+/** Adds a routine, or with `old` changes everything about one. */
+export class PracticeModal extends Modal {
+  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice, always: boolean) => Promise<void>, private readonly old: Practice | null = null, private readonly onDelete: (() => Promise<void>) | null = null) {
     super(app);
   }
 
   override onOpen(): void {
-    this.titleEl.setText("Add a routine or practice");
+    const { old } = this;
+    this.titleEl.setText(old ? `Edit: ${old.name}` : "Add a routine or practice");
     const form = this.contentEl.createEl("form", { cls: "th-quick" });
     let box = form.createDiv({ cls: "vk-box" });
     const wrap = (label: string): HTMLElement => {
@@ -198,9 +203,11 @@ class NewPracticeModal extends Modal {
     const name = wrap("What will you do?").createEl("input", { type: "text", attr: { placeholder: "e.g. Morning exercise, Weekly finance check…", autocomplete: "off", list: "th-known", "aria-describedby": "th-prac-err" } });
     const why = wrap("Why does this matter to me?").createEl("input", { type: "text", attr: { placeholder: "e.g. I want to stay calm when things get hard…", autocomplete: "off", "aria-describedby": "th-prac-err" } });
     const known = form.createEl("datalist", { attr: { id: "th-known" } });
-    for (const n of new Set(this.known)) known.createEl("option", { value: n });
+    if (!old) for (const n of new Set(this.known)) known.createEl("option", { value: n });
+    name.value = old?.name ?? "";
+    why.value = old?.why ?? "";
     box = form.createDiv({ cls: "vk-box" });
-    let minutes = 15;
+    let minutes = old?.minutes ?? 15;
     minuteChoices(box.createDiv({ cls: "vk-form" }), this.app, { label: "How long each time? (small enough for a bad day)", usual: [5, 10, 15, 30, 45, 60], max: 1439 }, minutes, (m) => {
       minutes = m;
     });
@@ -224,14 +231,46 @@ class NewPracticeModal extends Modal {
       weekField.toggleClass("th-hidden", often.value !== "week");
       monthField.toggleClass("th-hidden", often.value !== "month");
     });
+    if (old) {
+      often.value = old.schedule.kind;
+      if (old.schedule.kind === "week") for (const b of boxes) b.box.checked = old.schedule.days.includes(b.n);
+      if (old.schedule.kind === "month") monthDay.value = String(old.schedule.day);
+      weekField.toggleClass("th-hidden", often.value !== "week");
+      monthField.toggleClass("th-hidden", often.value !== "month");
+    }
     const readSchedule = (): Schedule =>
       often.value === "week" ? { kind: "week", days: boxes.filter((b) => b.box.checked).map((b) => b.n) } : often.value === "month" ? { kind: "month", day: Number(monthDay.value) } : { kind: "daily" };
+    // Changed days count from today, unless the old ones were never right.
+    const scopeAt = box.createDiv({ cls: "vk-form th-hidden" });
+    let always = false;
+    choices(scopeAt, { label: "The new days count", options: [{ value: "now", label: "From today" }, { value: "always", label: "From the start (it was a mistake)" }], value: "now", onChange: (v) => {
+      always = v === "always";
+    } });
+    const running = old !== null && old.to >= this.today && old.from < this.today;
+    const showScope = (): void => void scopeAt.toggleClass("th-hidden", !(running && old !== null && formatSchedule(readSchedule()) !== formatSchedule(old.schedule)));
+    for (const el of [often, monthDay, ...boxes.map((b) => b.box)]) el.addEventListener("change", showScope);
+
     const days = wrap("For how long?").createEl("select");
     days.createEl("option", { value: "0", text: "No end (a routine)" });
-    for (const d of [7, 14, 30, 90, 365]) days.createEl("option", { value: String(d), text: `${d} days (a practice)` });
-    days.value = "0";
+    if (old) days.createEl("option", { value: "date", text: "Until a day…" });
+    else for (const d of [7, 14, 30, 90, 365]) days.createEl("option", { value: String(d), text: `${d} days (a practice)` });
+    days.value = old && !isRitual(old) ? "date" : "0";
+    const pickDay = (label: string, value: string): HTMLInputElement => {
+      const input = wrap(label).createEl("input", { type: "date", attr: { "aria-describedby": "th-prac-err" } });
+      input.value = value;
+      return input;
+    };
+    const until = old ? pickDay("Last day", isRitual(old) ? "" : old.to) : null;
+    const since = old ? pickDay("First day", old.from) : null;
+    const showUntil = (): void => void until?.parentElement?.toggleClass("th-hidden", days.value !== "date");
+    days.addEventListener("change", () => {
+      showUntil();
+      if (days.value === "date") until?.focus();
+    });
+    showUntil();
     const err = form.createEl("p", { cls: "th-quick-err", attr: { id: "th-prac-err", role: "alert" } });
-    const submit = form.createEl("button", { type: "submit", text: "Start today", cls: "mod-cta" });
+    const submit = form.createEl("button", { type: "submit", text: old ? "Save" : "Start today", cls: "mod-cta" });
+    this.removeButton(form, err);
     form.addEventListener("submit", (e: SubmitEvent) => {
       e.preventDefault();
       const clean = practiceName(name.value);
@@ -258,22 +297,45 @@ class NewPracticeModal extends Modal {
         boxes[0]?.box.focus();
         return;
       }
-      const times = turns(schedule, this.today, addDays(this.today, (length || 30) - 1));
+      const from = since ? since.value : this.today;
+      const to = days.value === "date" ? (until?.value ?? "") : length === 0 ? FOREVER : addDays(this.today, length - 1);
+      const wrong = from === "" ? { at: since, say: "Pick the first day." } : from > this.today ? { at: since, say: "The first day can't be in the future." } : to === "" ? { at: until, say: "Pick the last day, or choose No end." } : to < from ? { at: until, say: "The last day is before the first." } : null;
+      if (wrong) {
+        err.setText(wrong.say);
+        wrong.at?.focus();
+        return;
+      }
+      const same = old !== null && old.from === from && old.to === to && formatSchedule(old.schedule) === formatSchedule(schedule);
       submit.disabled = true;
       void this.onSubmit({
-        name: clean, kind: null, minutes, from: this.today, to: length === 0 ? FOREVER : addDays(this.today, length - 1),
-        // 80%: a goal of every single day breaks on the first bad one.
-        goal: Math.max(1, Math.round(times * 0.8)),
+        name: clean, minutes, from, to,
+        goal: same ? old.goal : usualGoal({ schedule, from, to }),
         schedule,
         why: reason,
-      })
+      }, always)
         .then(() => this.close())
         .catch((e2: unknown) => {
-          err.setText(`Could not start it: ${e2 instanceof Error ? e2.message : String(e2)}`);
+          err.setText(`${old ? "Not saved" : "Could not start it"}: ${e2 instanceof Error ? e2.message : String(e2)}`);
           submit.disabled = false;
         });
     });
     window.setTimeout(() => name.focus(), 0);
+  }
+
+  /** Only for one that was never done: made by mistake. */
+  private removeButton(form: HTMLElement, err: HTMLElement): void {
+    const { onDelete } = this;
+    if (!onDelete) return;
+    const drop = form.createEl("button", { cls: "mod-warning", text: "Delete this routine", attr: { type: "button" } });
+    let sure = false;
+    drop.addEventListener("click", () => {
+      if (!sure) {
+        sure = true;
+        drop.setText("Press again to delete. Its note stays");
+        return;
+      }
+      onDelete().then(() => this.close()).catch((e: unknown) => err.setText(`Not deleted: ${e instanceof Error ? e.message : String(e)}`));
+    });
   }
 
   override onClose(): void {

@@ -2,8 +2,10 @@ import { Keymap, Modal, Notice, TFile, normalizePath, type App } from "obsidian"
 import { nextId } from "../../shared/time-field";
 import { stamp } from "./diary";
 import type TaskHubPlugin from "./main";
-import { withDayNote } from "./note-log";
+import { retitle, withDayNote } from "./note-log";
 import type { Practice } from "./practice-log";
+import { fileNameOf, withPlans } from "./routine-file";
+import { routineFolder } from "./routine-store";
 
 const HEADING = "## Notes";
 
@@ -22,7 +24,7 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
   return area;
 }
 
-/** One note per routine, made with the routine itself. The daily note only gets a link. */
+/** One note per routine, made with the routine itself: its plan, its times and your words. The daily note only gets a link. */
 export class RitualNotes {
   private readonly app: App;
 
@@ -31,15 +33,13 @@ export class RitualNotes {
   }
 
   private path(name: string): string {
-    // Its entries are dated, so without a folder of its own it lives beside the Day Log.
-    const { ritualFolder, dayLogFile } = this.plugin.settings;
-    const folder = ritualFolder || (dayLogFile.includes("/") ? dayLogFile.slice(0, dayLogFile.lastIndexOf("/")) : "");
-    const file = name.replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "") || "Routine";
-    return normalizePath(`${folder}/${file}.md`);
+    return normalizePath(`${routineFolder(this.plugin.settings)}/${fileNameOf(name)}.md`);
   }
 
   /** In its folder, or wherever you moved it: then its properties say it's a routine's note. */
   find(name: string): TFile | null {
+    const known = this.plugin.practice.find(name);
+    if (known) return known.file;
     const path = this.path(name);
     const here = this.app.vault.getAbstractFileByPath(path);
     if (here instanceof TFile) return here;
@@ -47,25 +47,52 @@ export class RitualNotes {
     return this.app.vault.getMarkdownFiles().find((f) => f.name === file && ["routine", "ritual"].includes(String(this.app.metadataCache.getFileCache(f)?.frontmatter?.["type"]))) ?? null;
   }
 
-  private async make(p: Practice): Promise<TFile> {
+  /** The note, made now if it isn't there. Throws when it can't be. */
+  async make(p: Pick<Practice, "name" | "why">): Promise<TFile> {
     const found = this.find(p.name);
     if (found) return found;
     const path = this.path(p.name);
     const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
-    const practice = this.app.vault.getAbstractFileByPath(this.plugin.practice.path());
-    const record = practice instanceof TFile ? `**Record:** ${this.app.fileManager.generateMarkdownLink(practice, path)}\n` : "";
-    return this.app.vault.create(path, `---\ntype: routine\ncreated: ${stamp(Date.now()).slice(0, 10)}\narea:\ntags: []\n---\n\n# ${p.name}\n\n${p.why ? `**Why:** ${p.why}\n` : ""}${record}\n${HEADING}\n`);
+    const text = `---\ntype: routine\ncreated: ${stamp(Date.now()).slice(0, 10)}\narea:\ntags: []\n---\n\n# ${p.name}\n\n${p.why ? `**Why:** ${p.why}\n\n` : ""}${HEADING}\n`;
+    const file = await this.app.vault.create(path, text);
+    this.plugin.practice.put(file, text);
+    return file;
   }
 
-  /** Makes the note if it isn't there yet. A problem is told, but never stops the routine itself. */
-  async ready(p: Practice): Promise<void> {
-    if (this.find(p.name)) return;
-    try {
-      new Notice(`Its note is ready: ${(await this.make(p)).path}`);
-    } catch (e: unknown) {
-      new Notice(`Could not make the note for “${p.name}”: ${e instanceof Error ? e.message : String(e)}`, 0);
-    }
+  /** Changes the plan lines of a routine that has a note. */
+  async plans(name: string, change: (plans: Practice[]) => Practice[]): Promise<void> {
+    const known = this.plugin.practice.find(name);
+    if (!known) throw new Error(`the note of “${name}” is gone.`);
+    const next = change(known.note.plans);
+    await this.plugin.practice.write(known.file, (t) => withPlans(t, next));
+  }
+
+  /** The note a new name would get, when another one is already there. */
+  taken(from: string, to: string): boolean {
+    const mine = this.find(from);
+    return this.app.vault.getAbstractFileByPath(this.renamed(mine, to)) !== null && mine?.path !== this.renamed(mine, to);
+  }
+
+  private renamed(file: TFile | null, name: string): string {
+    const path = this.path(name);
+    const base = path.slice(path.lastIndexOf("/") + 1);
+    if (!file) return path;
+    const folder = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/") + 1) : "";
+    return `${folder}${base}`;
+  }
+
+  /** The title, the reason and the file's name follow. Obsidian changes the links to it. */
+  async retitle(from: Practice, to: Practice, plans: readonly Practice[]): Promise<void> {
+    const file = this.find(from.name);
+    if (!file) throw new Error(`the note of “${from.name}” is gone.`);
+    await this.plugin.practice.write(file, (t) => withPlans(retitle(t, from, to), plans));
+    const path = this.renamed(file, to.name);
+    const was = file.path;
+    if (path === was) return;
+    await this.app.fileManager.renameFile(file, path);
+    this.plugin.practice.drop(was);
+    await this.plugin.practice.update(file);
   }
 
   async open(p: Practice): Promise<void> {
@@ -79,7 +106,7 @@ export class RitualNotes {
   /** Throws when it can't be saved, so your words stay in the window. */
   async write(p: Practice, day: string, words: string): Promise<void> {
     const file = await this.make(p);
-    await this.app.vault.process(file, (t) => withDayNote(t, HEADING, day, words));
+    await this.plugin.practice.write(file, (t) => withDayNote(t, HEADING, day, words));
     this.plugin.record.linkRitual(p.name, day, file);
   }
 

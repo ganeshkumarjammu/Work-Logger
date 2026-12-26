@@ -2,6 +2,8 @@ import { MarkdownRenderChild, setIcon } from "obsidian";
 import type TaskHubPlugin from "./main";
 import { formatEst } from "./parse";
 import { firstYear, percentOf, yearLines, type DayMark, type PracticeBook, type YearLine } from "./practice-log";
+import { openRoutineEdit } from "./practice";
+import { RoutineTimesModal } from "./routine-times";
 import { describeSchedule } from "./schedule";
 import { button, todayIso, type PaneHost } from "./ui";
 
@@ -21,7 +23,8 @@ interface YearState {
 }
 
 /** Due, done, missed and consistency of every routine in one year. The same table in Task Hub and in a note. */
-function renderYear(parent: HTMLElement, book: PracticeBook, state: YearState, redraw: () => void): void {
+function renderYear(parent: HTMLElement, plugin: TaskHubPlugin, state: YearState, redraw: () => void): void {
+  const book: PracticeBook = plugin.practice.book;
   const today = todayIso();
   const thisYear = Number(today.slice(0, 4));
   const lines = yearLines(book, state.year, today);
@@ -58,10 +61,10 @@ function renderYear(parent: HTMLElement, book: PracticeBook, state: YearState, r
   const top = table.createEl("thead").createEl("tr");
   for (const c of COLUMNS) top.createEl("th", { cls: c.wide ? "is-wide" : "", text: c.label, attr: { scope: "col" } });
   const body = table.createEl("tbody");
-  lines.forEach((l, i) => renderLine(body, l, state, redraw, `th-year-${state.year}-${i}`, today));
+  lines.forEach((l, i) => renderLine(body, plugin, l, state, redraw, `th-year-${state.year}-${i}`, today));
 }
 
-function renderLine(body: HTMLElement, l: YearLine, state: YearState, redraw: () => void, id: string, today: string): void {
+function renderLine(body: HTMLElement, plugin: TaskHubPlugin, l: YearLine, state: YearState, redraw: () => void, id: string, today: string): void {
   const open = state.open.has(l.name);
   const known = l.marks.size > 0;
   const row = body.createEl("tr", { cls: "th-year-row" });
@@ -90,6 +93,11 @@ function renderLine(body: HTMLElement, l: YearLine, state: YearState, redraw: ()
     known ? `${l.done} of ${l.done + l.missed} kept` : "", known ? `Longest run ${l.best}` : "", l.minutes > 0 ? `${formatEst(l.minutes)} in all` : "", waiting > 0 ? "The latest one can still be done" : "",
   ]) if (w) words.createSpan({ text: w });
   if (known) renderMonths(more, l, state.year, today);
+  const p = plugin.practice.book.practices.filter((x) => x.name === l.name).pop();
+  if (!p) return;
+  const foot = more.createDiv({ cls: "th-foot" });
+  button(foot, `year-times-${l.name}`, { label: "Times", icon: "list", onClick: () => new RoutineTimesModal(plugin, p).open() }, `Every time of ${l.name}: edit, delete, or add a day you forgot`);
+  button(foot, `year-edit-${l.name}`, { label: "Edit routine", icon: "settings-2", onClick: () => openRoutineEdit(plugin, p) }, `Edit ${l.name}: name, days, goal, reason`);
 }
 
 /** A line per month: a square for each day, and how the month went. */
@@ -124,7 +132,7 @@ export class YearPane {
     const page = root.createDiv({ cls: "th-page" });
     const foot = page.createDiv({ cls: "th-foot" });
     button(foot, "year-back", { label: "Today", icon: "arrow-left", onClick: () => host.go("today") }, "Back to Today");
-    renderYear(page, host.plugin.practice.book, this.state, () => host.refresh());
+    renderYear(page, host.plugin, this.state, () => host.refresh());
   }
 }
 
@@ -161,7 +169,7 @@ export class YearBlock extends MarkdownRenderChild {
     const held = el.ownerDocument.activeElement;
     const key = held && el.contains(held) ? held.getAttribute("data-fk") : null;
     el.empty();
-    renderYear(el, this.plugin.practice.book, this.state, () => this.draw());
+    renderYear(el, this.plugin, this.state, () => this.draw());
     if (key) el.querySelector<HTMLElement>(`[data-fk="${CSS.escape(key)}"]`)?.focus();
   }
 }

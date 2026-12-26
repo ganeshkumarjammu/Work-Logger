@@ -26,6 +26,17 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.27.0
+
+- **One note per routine holds everything:** its plan, every time you did it, your words and the summary. The daily note has one line that links to it. Task Hub reads every total from these notes, so you can also correct a line there by hand.
+- **Moved for you, once:** what the Practice note and the Focus Log knew about routines goes into each routine's own note. The old lines are removed only after every one of them was found in its new place. If something fails, they stay and you're told. (An old `[kind:: …]` label isn't moved; nothing used it.)
+- There's no second copy: deleting a routine's note deletes its history. *End this routine* keeps it.
+- The plan is one line you can read: `**Plan:** 10m · Sat · 2026-12-26 → 2027-12-25 · goal 42`, with `every day`, `Mon, Thu`, `day 5` or `last day`, and `no end` for a routine without one.
+- **Correct anything about a routine.** Open its row on Today: **Times** lists every time you did it. Click one to change its day, start, end, length or words, or to delete it. The summary and the daily note follow.
+- **Forgot to log a day?** The days you missed are listed there. Tap one and save. A start time isn't needed.
+- **Edit routine:** its name, reason, length, days, first and last day. A new name keeps the whole history and renames its note. New days count from today, or from the start if the old ones were a mistake.
+- Unticking a routine that was timed takes its times out everywhere, and Undo brings them back.
+
 ## What's new in 1.26.0
 
 - **A routine's name in the daily note is a link to its own note,** so one click opens it, and every day you did it shows under *Backlinks* there.
@@ -190,7 +201,7 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 
 ## What's new in 1.6.0
 
-- **Focus Log:** every focus is saved with its start, end and minutes, one line each (Settings: *Focus log note*).
+- **Focus Log:** every focus on a task is saved with its start, end and minutes, one line each (Settings: *Focus log note*). Routines keep theirs in their own notes.
 - **The day in your daily note:** add a code block named `task-hub-day`. It shows that day's focus, finished tasks and rituals. The date comes from the note's name, or write one inside the block.
 
 ## What's new in 1.5.3
@@ -219,7 +230,7 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Planned day and deadline are separate:** `[scheduled:: …]` and `[due:: …]`.
 - **Review:** open tasks older than 14 days leave the board and wait here, all in a list or one at a time, with Undo.
 - **Move to…:** Someday, your own lists, or ignore one checkbox or a whole note (`tasks: false`).
-- **Practice:** skills you repeat daily. One tap logs a session; the row shows days and total time.
+- **Practice:** skills you repeat daily. One tap logs a session; the row shows days and total time. Each one has its own note, which is its only record.
 - **Project deadlines:** `deadline:` in the project note shows the hours a week it needs.
 - Empty template checkboxes are ignored.
 

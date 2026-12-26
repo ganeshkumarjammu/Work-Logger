@@ -5,9 +5,9 @@ import { bare, nameOf, stamp, stampMs, whatOf, type FocusSession } from "./diary
 import { runLabel, type FocusRun } from "./focus";
 import type TaskHubPlugin from "./main";
 import { cleanFieldText, type Task, type Undo } from "./model";
-import { changeDaily, changeTask, dailyLine, finishedLine, linkRitualLine, removeFinished, taskLine, tickInNote, tickRitual, withHeadingOnTop, withRoutineSummary, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
+import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, linkRitualLine, removeFinished, sortTimes, taskLine, tickInNote, tickRitual, withHeadingOnTop, withRoutineSummary, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
 import { formatEst } from "./parse";
-import { routineSummary } from "./practice-log";
+import { routineSummary, type RoutineEntry } from "./practice-log";
 
 /**
  * Writes what you did into your notes as plain lines: the day into the daily note, the task's story into the task note.
@@ -27,6 +27,13 @@ export class Recorder {
       new Notice(`Could not write ${what}: ${e instanceof Error ? e.message : String(e)}`, 0);
     });
     return this.queue;
+  }
+
+  /** The same, but the caller is told when it fails: for a routine's note, which is the only record. */
+  private must(fn: () => Promise<void>): Promise<void> {
+    const done = this.queue.then(fn);
+    this.queue = done.catch(() => undefined);
+    return done;
   }
 
   /** For tests, and before anything that reads the notes back. */
@@ -78,20 +85,22 @@ export class Recorder {
     if (file) await this.app.vault.process(file, fn);
   }
 
-  /** Only a task with its own note, or a routine, keeps a log inside it. */
+  /** Only a task with its own note keeps a log inside it, and a routine always does. */
   private taskFile(e: Entry, path: string | null): TFile | null {
+    if (e.kind === "ritual") return this.plugin.ritualNotes.find(e.title);
     if (!this.plugin.settings.timeInTaskNotes) return null;
-    return e.kind === "ritual" ? this.plugin.ritualNotes.find(e.title) : e.kind === "note" ? this.file(path) : null;
+    return e.kind === "note" ? this.file(path) : null;
   }
 
   private async inTask(file: TFile, fn: (text: string) => string): Promise<void> {
     const s = this.plugin.settings;
     const past = this.plugin.focusLog.sessions.filter((x) => !x.ritual && x.note === bare(file.path));
     const title = this.plugin.index.tasks().find((t) => t.kind === "note" && t.path === file.path)?.title ?? file.basename;
-    await this.app.vault.process(file, (text) => {
+    const written = await this.app.vault.process(file, (text) => {
       const plain = withoutTimeBlock(text, past.map((x) => this.saved(x, title)));
       return fn(s.taskLogPlace === "top" ? withHeadingOnTop(plain, s.taskLogHeading) : plain);
     });
+    this.plugin.practice.put(file, written);
   }
 
   /** Time from before starts and ends were kept: it's only in the task's own total. Read before anything is written. */
@@ -142,6 +151,8 @@ export class Recorder {
     const legacy = this.legacy(r.path);
     return this.run("the end time", async () => {
       await saved();
+      // Its note is the only record, so if it was deleted meanwhile it's made again.
+      if (r.practice !== null && session) await this.plugin.ritualNotes.make({ name: r.practice, why: r.why });
       const from = this.running(r);
       const to = session ? { ...from, end: session.end, minutes: session.minutes } : null;
       await this.move(from, to, r.path, (t, file) => this.summary(t, file, r.why, legacy), got);
@@ -180,26 +191,32 @@ export class Recorder {
     if (file) await this.inTask(file, (t) => after(insertUnderHeading(t, s.taskLogHeading, taskLine(e), "auto-newest"), file));
   }
 
+  /** Your own words win: an edited line is left as it is, and you're told. A deleted one is written again. */
+  private settle(r: LineResult, to: Entry | null, put: (text: string) => string, where: string, kept: string[]): string {
+    if (r.result === "edited") kept.push(where);
+    return r.result === "missing" && to !== null ? put(r.text) : r.text;
+  }
+
+  private tellKept(kept: readonly string[]): void {
+    if (kept.length > 0) new Notice(`You changed that line yourself in ${kept.join(" and ")}, so it's left as you wrote it. The totals are right.`, 10000);
+  }
+
+  private async moveDaily(from: Entry, to: Entry | null, kept: string[]): Promise<void> {
+    const sameDay = to === null || to.start.slice(0, 10) === from.start.slice(0, 10);
+    const putDaily = (t: string): string => (to === null ? t : insertUnderHeading(t, this.plugin.settings.dailyHeading, dailyLine(to)));
+    await this.inDaily(from.start, sameDay && to !== null, (t) => (sameDay ? this.settle(changeDaily(t, from, to), to, putDaily, "the daily note", kept) : changeDaily(t, from, null).text));
+    if (!sameDay && to !== null) await this.inDaily(to.start, true, putDaily);
+  }
+
   private async move(from: Entry, to: Entry | null, path: string | null, after: (text: string, file: TFile) => string, got = ""): Promise<void> {
     const s = this.plugin.settings;
     const kept: string[] = [];
-    /** Your own words win: an edited line is left as it is, and you're told. A deleted one is written again. */
-    const settle = (r: LineResult, put: (text: string) => string, where: string): string => {
-      if (r.result === "edited") kept.push(where);
-      return r.result === "missing" && to !== null ? put(r.text) : r.text;
-    };
-    const sameDay = to === null || to.start.slice(0, 10) === from.start.slice(0, 10);
-    const putDaily = (t: string): string => (to === null ? t : insertUnderHeading(t, s.dailyHeading, dailyLine(to)));
-    await this.inDaily(from.start, sameDay && to !== null, (t) => (sameDay ? settle(changeDaily(t, from, to), putDaily, "the daily note") : changeDaily(t, from, null).text));
-    if (!sameDay && to !== null) await this.inDaily(to.start, true, putDaily);
+    await this.moveDaily(from, to, kept);
     const file = this.taskFile(from, path);
     if (file) {
-      await this.inTask(file, (t) => {
-        const r = changeTask(t, from, to, got);
-        return after(settle(r, (x) => (to === null ? x : insertUnderHeading(x, s.taskLogHeading, taskLine(to, got), "auto-newest")), `“${file.basename}”`), file);
-      });
+      await this.inTask(file, (t) => after(this.settle(changeTask(t, from, to, got), to, (x) => (to === null ? x : insertUnderHeading(x, s.taskLogHeading, taskLine(to, got), "auto-newest")), `“${file.basename}”`, kept), file));
     }
-    if (kept.length > 0) new Notice(`You changed that line yourself in ${kept.join(" and ")}, so it's left as you wrote it. The totals are right.`, 10000);
+    this.tellKept(kept);
   }
 
   // ---------- finished work ----------
@@ -221,34 +238,76 @@ export class Recorder {
     void this.run("the change", () => this.inDaily(stamp(Date.now()), false, (text) => removeFinished(text, name)));
   }
 
-  /** A routine ticked without the timer. 0 takes it back. */
-  ticked(name: string, minutes: number): void {
+  /** A routine ticked without the timer. 0 takes it back. Throws when its note can't be written. */
+  ticked(name: string, minutes: number): Promise<void> {
     const now = stamp(Date.now());
-    // Timed today already? Then its own line is there.
-    const timed = this.plugin.focusLog.sessions.some((s) => s.ritual && s.name === name && s.start.startsWith(now.slice(0, 10)));
-    if (timed && minutes > 0) return;
-    const own = this.routineLink(name, dailyPath(this.app, this.plugin.settings, stampMs(now))) || cleanFieldText(name);
-    void this.run("the routine", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, this.plugin.settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes, own)));
-    void this.run("the routine's note", async () => {
-      const { timeInTaskNotes, taskLogHeading } = this.plugin.settings;
-      const file = timeInTaskNotes ? this.plugin.ritualNotes.find(name) : null;
-      if (file) await this.app.vault.process(file, (text) => tickInNote(text, taskLogHeading, now.slice(0, 10), now.slice(11), minutes));
+    const day = now.slice(0, 10);
+    return this.must(async () => {
+      const { ritualNotes, practice, settings } = this.plugin;
+      const file = ritualNotes.find(name);
+      if (!file) throw new Error(`the note of “${name}” is gone.`);
+      await practice.write(file, (text) => sortTimes(tickInNote(text, settings.taskLogHeading, day, now.slice(11), minutes)));
+      const own = this.routineLink(name, dailyPath(this.app, settings, stampMs(now))) || cleanFieldText(name);
+      void this.run("the routine in the daily note", () => this.inDaily(now, minutes > 0, (text) => tickRitual(text, settings.dailyHeading, now.slice(11), cleanFieldText(name), minutes, own)));
     });
   }
 
   /** Days done and missed, consistency and time at the top of every routine's note. A note that's already right isn't touched. */
   routineSummaries(): void {
     void this.run("the routine's summary", async () => {
-      const { settings, practice, ritualNotes } = this.plugin;
-      if (!settings.timeInTaskNotes || settings.summaryPlace === "off") return;
+      const { settings, practice } = this.plugin;
+      if (settings.summaryPlace === "off") return;
       const today = stamp(Date.now()).slice(0, 10);
-      for (const name of new Set([...practice.book.practices, ...practice.book.sessions].map((x) => x.name))) {
-        const file = ritualNotes.find(name);
-        if (!file) continue;
-        const summary = routineSummary(practice.book, name, today);
+      for (const { file, note } of practice.all()) {
+        const summary = routineSummary(practice.book, note.name, today);
         const text = await this.app.vault.read(file);
-        if (withRoutineSummary(text, summary) !== text) await this.app.vault.process(file, (t) => withRoutineSummary(t, summary));
+        if (withRoutineSummary(text, summary) !== text) await practice.write(file, (t) => withRoutineSummary(t, summary));
       }
+    });
+  }
+
+  /**
+   * One time of a routine was added (from null), corrected, or deleted (to null), today or long ago.
+   * Its own note is changed first; if that fails, nothing else is touched. The daily note follows.
+   */
+  routine(name: string, from: RoutineEntry | null, to: RoutineEntry | null): Promise<void> {
+    return this.must(async () => {
+      const s = this.plugin.settings;
+      const title = cleanFieldText(name);
+      const noon = (day: string): string => `${day} 12:00`;
+      const own = (day: string): string => this.routineLink(name, dailyPath(this.app, s, stampMs(noon(day)))) || title;
+      const timed = (e: RoutineEntry): Entry | null =>
+        e.end === null ? null : this.entryOf({ start: `${e.day} ${e.clock}`, end: e.end, minutes: e.minutes, what: e.what, title: name, path: null, ritual: true });
+      const a = from && timed(from);
+      const b = to && timed(to);
+
+      const file = this.plugin.ritualNotes.find(name);
+      if (!file) throw new Error(`the note of “${name}” is gone.`);
+      await this.plugin.practice.write(file, (t) => {
+        let text = t;
+        if (from) {
+          text = from.end === null ? tickInNote(text, s.taskLogHeading, from.day, from.clock, 0) : dropTimed(text, `${from.day} ${from.clock}`);
+          if (text === t) throw new Error("that time has changed meanwhile. Open the list again.");
+        }
+        if (!to) return text;
+        return sortTimes(b ? insertUnderHeading(text, s.taskLogHeading, taskLine(b, to.got), "auto-newest") : tickInNote(text, s.taskLogHeading, to.day, to.clock, to.minutes, joinSaid(to.what, to.got)));
+      });
+
+      const kept: string[] = [];
+      if (a && b) await this.moveDaily(a, b, kept);
+      else {
+        if (from && a) {
+          await this.inDaily(a.start, false, (t) => {
+            const r = changeDaily(t, a, null);
+            if (r.result === "edited") kept.push("the daily note");
+            return r.text;
+          });
+        } else if (from && !(to && !b && to.day === from.day && to.clock === from.clock)) await this.inDaily(noon(from.day), false, (t) => tickRitual(t, s.dailyHeading, from.clock, title, 0, own(from.day)));
+        if (b) await this.inDaily(b.start, true, (t) => insertUnderHeading(t, s.dailyHeading, dailyLine(b)));
+        else if (to) await this.inDaily(noon(to.day), true, (t) => tickRitual(t, s.dailyHeading, to.clock, title, to.minutes, own(to.day)));
+      }
+
+      this.tellKept(kept);
     });
   }
 

@@ -37,7 +37,7 @@ export class DayBlock extends MarkdownRenderChild {
       if (this.shown === "") el.setText("Loading…");
       return;
     }
-    const whole = diary(date, plugin.focusLog.sessions, plugin.practice.book, plugin.index.tasks());
+    const whole = diary(date, plugin.timeline(), plugin.practice.book, plugin.index.tasks());
     const file = plugin.app.vault.getAbstractFileByPath(this.path);
     const text = file instanceof TFile ? await plugin.app.vault.cachedRead(file) : "";
     const d: Diary = { ...whole, rows: whole.rows.filter((r) => !isWritten(r, text)) };

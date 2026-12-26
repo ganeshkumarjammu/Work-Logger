@@ -144,6 +144,9 @@ export const formatDays = (days: number): string => `${days} ${days === 1 ? "day
 export const formatTaskTime = (t: { estMinutes: number | null; estDays: number | null }): string | null =>
   t.estDays !== null ? formatDays(t.estDays) : t.estMinutes ? formatEst(t.estMinutes) : null;
 
+/** "1h 5m" back to minutes. */
+export const minutesOf = (s: string): number => Number(/(\d+)h/.exec(s)?.[1] ?? 0) * 60 + Number(/(\d+)m/.exec(s)?.[1] ?? 0);
+
 export function formatEst(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;

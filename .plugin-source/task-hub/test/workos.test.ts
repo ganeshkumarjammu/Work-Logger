@@ -103,16 +103,16 @@ test("a first start in a Work OS vault fits it, skips folders that aren't there,
 
 test("a ritual's note is made at once, beside the day log, and only once", async () => {
   const app = makeApp({ "09_Compass/Practice.md": "", "01_Journal/Day Log.md": "" });
-  const make = (raw: object): RitualNotes => new RitualNotes({ app, settings: parseSettings(raw), practice: { path: () => "09_Compass/Practice.md" } } as any);
+  const make = (raw: object): RitualNotes => new RitualNotes({ app, settings: parseSettings(raw), practice: { find: () => null, put: () => {} } } as any);
   const p: any = { name: "Morning sadhana", why: "calm" };
   const notes = make({ dayLogFile: "01_Journal/Day Log.md", ritualFolder: "" });
-  await notes.ready(p);
+  await notes.make(p);
   assert.match(app.text("01_Journal/Morning sadhana.md"), /^---\ntype: routine\n[\s\S]*\*\*Why:\*\* calm\n[\s\S]*## Notes\n$/);
-  await notes.ready(p);
+  await notes.make(p);
   // Moved to another folder by hand: still the same note.
-  await make({ dayLogFile: "01_Journal/Day Log.md", ritualFolder: "Rituals" }).ready(p);
+  await make({ dayLogFile: "01_Journal/Day Log.md", ritualFolder: "Rituals" }).make(p);
   assert.equal(app.paths().length, 3);
-  await make({ ritualFolder: "Rituals" }).ready({ ...p, name: "Walk" });
+  await make({ ritualFolder: "Rituals" }).make({ ...p, name: "Walk" });
   assert.equal(app.paths().includes("Rituals/Walk.md"), true);
 });
 

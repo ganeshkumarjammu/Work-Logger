@@ -766,3 +766,21 @@ body:has(> .vk-banner.is-pill) .th-root:not(.th-in-note) { padding-bottom: 130px
 
 /* Every question in a window looks the same. */
 .th-quick-field > span:first-child, .th-weekdays legend { font-size: var(--font-ui-small); font-weight: var(--font-medium); }
+
+/* ---------- every time of one routine ---------- */
+.th-entries { margin: 0; padding: 0; list-style: none; }
+.th-entries li { margin: 0; }
+.th-entries li + li { border-top: 1px solid var(--vk-edge); }
+.modal .vk-box .th-entries button.th-entry { display: grid; grid-template-columns: 84px 96px 56px minmax(0, 1fr) auto; align-items: center; gap: var(--size-4-2); width: 100%; height: auto; min-height: 36px; padding: 4px 2px; border: 0; border-radius: var(--radius-s); background: none; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); font-weight: var(--font-normal); text-align: start; cursor: pointer; }
+.modal .vk-box .th-entries button.th-entry:hover { background: var(--background-modifier-hover); }
+.th-entry-day { font-weight: var(--font-semibold); }
+.th-entry-time, .th-entry-min { font-variant-numeric: tabular-nums; }
+.th-entry-said { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.th-entry-edit { color: var(--text-accent); }
+.th-missed { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
+.is-mobile .th-missed button, .is-mobile .modal .vk-box .th-entries button.th-entry { min-height: 44px; }
+@media (max-width: 480px) {
+  .modal .vk-box .th-entries button.th-entry { grid-template-columns: 76px minmax(0, 1fr) auto auto; }
+  .th-entry-said { grid-column: 1 / -1; grid-row: 2; }
+  .th-entry-said:empty { display: none; }
+}

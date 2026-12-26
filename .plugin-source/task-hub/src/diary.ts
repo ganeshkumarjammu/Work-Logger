@@ -61,6 +61,9 @@ export function replaceFocus(text: string, from: FocusSession, to: FocusSession 
   return lines.join("\n");
 }
 
+/** Routines were in this log before 1.27. */
+export const withoutRoutines = (text: string): string => text.split("\n").filter((l) => parseFocus(l)?.ritual !== true).join("\n");
+
 /** "2026-12-26 10:20" as local time. NaN when it isn't a real one. */
 export const stampMs = (at: string): number => new Date(at.replace(" ", "T")).getTime();
 

@@ -1,10 +1,10 @@
 import { TFile, normalizePath, type App } from "obsidian";
-import { appendFocus, parseFocusLog, replaceFocus, type FocusSession } from "./diary";
+import { appendFocus, parseFocusLog, replaceFocus, withoutRoutines, type FocusSession } from "./diary";
 import type { TaskHubSettings } from "./settings";
 
 const HEADER = "# Focus Log\n\nOne line per focus: start → end · minutes · what. Written by Task Hub.\n";
 
-/** Every focus with its start and end, in an ordinary note. Each change touches one line. */
+/** Every focus on a task with its start and end, in an ordinary note. Routines keep theirs in their own notes. Each change touches one line. */
 export class FocusLog {
   sessions: FocusSession[] = [];
   private queue: Promise<void> = Promise.resolve();
@@ -33,6 +33,15 @@ export class FocusLog {
       const file = this.app.vault.getAbstractFileByPath(this.path());
       if (!(file instanceof TFile)) throw new Error("The Focus Log note is missing.");
       this.sessions = parseFocusLog(await this.app.vault.process(file, (data) => replaceFocus(data, from, to)));
+    });
+    return this.queue;
+  }
+
+  /** After they have moved to the routines' own notes. */
+  dropRoutines(): Promise<void> {
+    this.queue = this.queue.catch(() => undefined).then(async () => {
+      const file = this.app.vault.getAbstractFileByPath(this.path());
+      if (file instanceof TFile) this.sessions = parseFocusLog(await this.app.vault.process(file, (data) => withoutRoutines(data)));
     });
     return this.queue;
   }

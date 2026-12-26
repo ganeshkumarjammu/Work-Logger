@@ -426,7 +426,7 @@ export class TaskHubSettingTab extends PluginSettingTab {
 
     // ---------- 5. Written: the task ----------
     const task = this.group("Written in the task", "The log inside a task note, and the fields kept on every task");
-    toggle(task, "Keep a log in task and routine notes", "Every session with its start, end, time and what you did.", s.timeInTaskNotes, (v) => ({ timeInTaskNotes: v }));
+    toggle(task, "Keep a log in task notes", "Every session with its start, end, time and what you did.", s.timeInTaskNotes, (v) => ({ timeInTaskNotes: v }));
     this.heading(task, "Name of the log", "The heading its lines go under, such as “Time log” or “Work log”.", s.taskLogHeading, [], (v) => save({ taskLogHeading: v }), DEFAULT_SETTINGS.taskLogHeading);
     pick(task, "Where the log goes", "For notes that don't have the heading yet. Move the heading yourself and it stays where you put it.", s.taskLogPlace, [["bottom", "At the end"], ["top", "Under the title"]], (v) => ({ taskLogPlace: v }));
     pick(task, "Purpose and total time", "In task notes two lines, in routine notes a summary: days done and missed, consistency, total time.", s.summaryPlace, [["top", "Under the title"], ["list", "Above the log"], ["off", "Don't write them"]], (v) => ({ summaryPlace: v }));
@@ -437,10 +437,10 @@ export class TaskHubSettingTab extends PluginSettingTab {
 
     // ---------- 6. Files ----------
     const files = this.group("Task Hub's own notes", "Its records. Their line format is fixed, because the totals are read from them");
-    text(files, "Focus Log", "Every focus with its start and end.", s.focusLogFile, "Focus Log.md", (v) => ({ focusLogFile: v.trim() || DEFAULT_SETTINGS.focusLogFile }));
+    text(files, "Focus Log", "Every focus on a task with its start and end. Routines keep theirs in their own notes.", s.focusLogFile, "Focus Log.md", (v) => ({ focusLogFile: v.trim() || DEFAULT_SETTINGS.focusLogFile }));
     text(files, "Day Log", "One line per day from Plan tomorrow: finished, slipped and why, and your correction.", s.dayLogFile, "Day Log.md", (v) => ({ dayLogFile: v.trim() || DEFAULT_SETTINGS.dayLogFile }));
-    text(files, "Practice", "Your routines and skills, and every session.", s.practiceFile, "Practice.md", (v) => ({ practiceFile: v.trim() || DEFAULT_SETTINGS.practiceFile }));
-    text(files, "Folder for routine notes", "Each routine gets its own note here as soon as you add it. Empty = beside the Day Log.", s.ritualFolder, "Routines", (v) => ({ ritualFolder: normalizeFolder(v) }));
+    text(files, "Old Practice note", "Only for routines made before 1.27. What it knew is moved into each routine's own note, once.", s.practiceFile, "Practice.md", (v) => ({ practiceFile: v.trim() || DEFAULT_SETTINGS.practiceFile }));
+    text(files, "Folder for routine notes", "Each routine has one note here, and it holds everything: the plan, every time, your words. Empty = beside the Day Log.", s.ritualFolder, "Routines", (v) => ({ ritualFolder: normalizeFolder(v) }));
 
     // ---------- 7. New tasks ----------
     const fresh = this.group("New tasks", "What “Add task” makes, and where it goes");

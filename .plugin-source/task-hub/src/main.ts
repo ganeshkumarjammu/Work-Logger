@@ -18,14 +18,15 @@ import { FocusBanner, NowBar } from "./now-bar";
 import { openEntries, type MenuEntry } from "./move-menu";
 import { Recorder } from "./record";
 import { PhoneHeader } from "./phone-header";
-import { PracticeStore } from "./practice";
 import { RitualNotes } from "./ritual-note";
+import { entriesOf } from "./routine-file";
+import { PracticeStore, moveOldRecords } from "./routine-store";
 import { NewProjectModal, QuickAddModal } from "./quick-add";
 import { DEFAULT_SETTINGS, TaskHubSettingTab, needsWorkOsSetup, parseSettings, workOsSettings, type TaskHubSettings } from "./settings";
 import { TaskHubView, VIEW_TYPE } from "./view";
 import { TIME_BLOCK, dueToken, scheduledToken } from "./parse";
-import { parseBook, setSession, type Practice } from "./practice-log";
-import { type Mode } from "./ui";
+import { activePractices, editPlans, type Practice, type RoutineEntry } from "./practice-log";
+import { todayIso, type Mode } from "./ui";
 import { TaskWriter } from "./writer";
 
 interface SettingsHost {
@@ -67,7 +68,7 @@ export default class TaskHubPlugin extends Plugin {
   private phoneHeader!: PhoneHeader;
   private colours!: ColourKeeper;
   private resolvedOnce = false;
-  private readonly rebuildSoon = debounce(() => void this.index.rebuild(), 600, true);
+  private readonly rebuildSoon = debounce(() => void this.practice.reload().then(() => this.index.rebuild()), 600, true);
 
   override onunload(): void {
     this.focus?.suspend();
@@ -144,7 +145,7 @@ export default class TaskHubPlugin extends Plugin {
     this.registerEvent(this.app.metadataCache.on("changed", (file) => {
       if (file.path === this.dayLog.path()) void this.dayLog.reload();
       if (file.path === this.focusLog.path()) void this.focusLog.reload().then(() => this.index.touch());
-      if (file.path === this.practice.path()) void this.practice.reload().then(() => {
+      if (this.practice.owns(file)) void this.practice.update(file).then(() => {
         this.record.routineSummaries();
         this.index.touch();
       });
@@ -157,11 +158,17 @@ export default class TaskHubPlugin extends Plugin {
         void this.index.rebuild();
       }),
     );
-    this.registerEvent(this.app.vault.on("delete", (file) => this.index.remove(file.path)));
+    this.registerEvent(this.app.vault.on("delete", (file) => {
+      this.index.remove(file.path);
+      if (this.practice.drop(file.path)) this.index.touch();
+    }));
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         this.index.remove(oldPath);
-        if (file instanceof TFile) void this.index.update(file);
+        const had = this.practice.drop(oldPath);
+        if (!(file instanceof TFile)) return;
+        void this.index.update(file);
+        if (had || this.practice.owns(file)) void this.practice.update(file).then(() => this.index.touch());
       }),
     );
     this.app.workspace.onLayoutReady(() => {
@@ -171,7 +178,7 @@ export default class TaskHubPlugin extends Plugin {
         void this.saveSettings();
         new Notice("Task Hub is set up for this Work OS vault. Settings → Task Hub to change it.", 8000);
       }
-      void Promise.all([this.dayLog.reload(), this.focusLog.reload(), this.practice.reload()]).then(() => {
+      void Promise.all([this.dayLog.reload(), this.focusLog.reload(), this.practice.reload()]).then(() => moveOldRecords(this)).then(() => {
         this.record.routineSummaries();
         return this.index.rebuild();
       });
@@ -335,7 +342,7 @@ export default class TaskHubPlugin extends Plugin {
   async beginPractice(p: Practice, what: string, remind: number): Promise<void> {
     if (!(await this.clock.clear(p.name))) return;
     if (this.focus.run) this.focus.stop();
-    await this.ritualNotes.ready(p);
+    await this.ritualNotes.make(p);
     this.focus.start({ title: p.name, path: null, project: null, practice: p.name, what, why: p.why, intention: "", threat: "", remind });
     this.record.routineSummaries();
   }
@@ -377,13 +384,75 @@ export default class TaskHubPlugin extends Plugin {
     void this.record
       .finish(run, session, got, async () => {
         if (!session) return;
+        if (session.ritual) return;
         await this.focusLog.add(session);
-        if (!session.ritual) await this.dayLog.addFocus(session.start.slice(0, 10), minutes);
+        await this.dayLog.addFocus(session.start.slice(0, 10), minutes);
       })
       .then(() => (log && minutes > 0 ? this.logFocus(run, minutes) : undefined))
       .then(() => (session && run.practice !== null ? this.ritualNotes.relink(run.practice, session.start.slice(0, 10)) : undefined))
       .then(() => this.index.touch())
       .catch((e: unknown) => new Notice(`Could not save ${minutes} min: ${e instanceof Error ? e.message : String(e)}`, 0));
+  }
+
+  /** Task times from the Focus Log and routine times from their own notes, together. */
+  timeline(): FocusSession[] {
+    return [...this.focusLog.sessions.filter((s) => !s.ritual), ...this.practice.timed];
+  }
+
+  /** Makes its note, with the plan in it. */
+  async addRoutine(p: Practice): Promise<void> {
+    if (activePractices(this.practice.book, todayIso()).some((x) => x.name === p.name)) throw new Error(`you already have “${p.name}”. Choose another name.`);
+    const file = await this.ritualNotes.make(p);
+    if (this.practice.find(p.name)?.file !== file) throw new Error(`“${file.path}” belongs to something else. Choose another name.`);
+    await this.ritualNotes.plans(p.name, (all) => [...all, p]);
+    this.record.routineSummaries();
+    new Notice(`Its note is ready: ${file.path}`);
+  }
+
+  /** Every time a routine was done, newest first. */
+  async routineEntries(name: string): Promise<RoutineEntry[]> {
+    const known = this.practice.find(name);
+    if (known) await this.practice.update(known.file);
+    const now = this.practice.find(name);
+    return now ? entriesOf(now.note) : [];
+  }
+
+  /** Adds (from null), corrects or deletes (to null) one time of a routine. Its note is changed, and the daily note follows. */
+  async changeRoutine(p: Practice, from: RoutineEntry | null, to: RoutineEntry | null): Promise<void> {
+    await this.record.settled();
+    const before = await this.routineEntries(p.name);
+    const old = from ? (before.find((e) => e.day === from.day && e.clock === from.clock && e.end === from.end) ?? null) : null;
+    if (from && !old) throw new Error("that time has changed meanwhile. Open the list again.");
+    const rest = before.filter((e) => e !== old);
+    if (to?.end === null && rest.some((e) => e.end === null && e.day === to.day)) throw new Error("that day is already ticked. Edit it in the list.");
+    if (to && to.end !== null && rest.some((e) => e.end !== null && e.day === to.day && e.clock === to.clock)) throw new Error("there's already a time with that start. Edit it in the list.");
+    if (to) await this.ritualNotes.make(p);
+    await this.record.routine(p.name, old, to);
+    if (to) await this.ritualNotes.relink(p.name, to.day);
+    this.record.routineSummaries();
+    this.index.touch();
+  }
+
+  /** Not done on this day after all: every time of it goes. Returns the way back. */
+  async clearRoutineDay(p: Practice, day: string): Promise<() => Promise<void>> {
+    const gone = (await this.routineEntries(p.name)).filter((e) => e.day === day);
+    for (const e of gone) await this.changeRoutine(p, e, null);
+    return async () => {
+      for (const e of [...gone].reverse()) await this.changeRoutine(p, null, e);
+    };
+  }
+
+  /** The name, the days, the goal or the reason of a routine. Its history stays with it. */
+  async editRoutine(from: Practice, to: Practice, always: boolean): Promise<void> {
+    if (from.name !== to.name) {
+      if (this.focus.run?.practice === from.name) throw new Error("its timer is running. Stop it first.");
+      if (this.practice.book.practices.some((p) => p.name === to.name) || this.practice.book.sessions.some((s) => s.name === to.name) || this.ritualNotes.taken(from.name, to.name)) throw new Error(`you already have “${to.name}”. Choose another name.`);
+    }
+    await this.record.settled();
+    const plans = this.practice.find(from.name)?.note.plans ?? [];
+    await this.ritualNotes.retitle(from, to, editPlans(plans, from, to, todayIso(), always));
+    this.record.routineSummaries();
+    this.index.touch();
   }
 
   /** Adds, corrects (from → to) or deletes one of a task's sessions, and keeps the notes and every total in step. */
@@ -400,12 +469,9 @@ export default class TaskHubPlugin extends Plugin {
     this.index.touch();
   }
 
-  /** Where a finished stretch's minutes go: a routine's session, or the task. */
+  /** Where a finished stretch's minutes go: a task's total. A routine's note already has them. */
   private async logFocus(run: FocusRun, minutes: number): Promise<void> {
     if (run.practice !== null) {
-      const today = stamp(run.startedAt).slice(0, 10);
-      const name = run.practice;
-      await this.practice.edit((text) => setSession(text, { date: today, name, minutes: minutes + (parseBook(text).sessions.find((s) => s.date === today && s.name === name)?.minutes ?? 0) }));
       this.record.routineSummaries();
       return;
     }
