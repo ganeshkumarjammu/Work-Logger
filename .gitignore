@@ -1,2 +1,8 @@
 # made by the plugin updater on each laptop
 .obsidian/plugin-backups/
+
+# building the add-ons
+.plugin-source/*/node_modules/
+.plugin-source/*/test/.out/
+.plugin-source/*/main.js
+.plugin-source/*/styles.css

@@ -23,7 +23,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$Managed = @('work-os-logger', 'task-hub', 'periodic-notes')
+$Managed = @('work-os-logger', 'task-hub', 'focus-logger', 'periodic-notes')
 $Files = @('main.js', 'manifest.json', 'styles.css')
 $Source = Split-Path -Parent $PSScriptRoot
 $SrcPlugins = Join-Path $Source '.obsidian\plugins'

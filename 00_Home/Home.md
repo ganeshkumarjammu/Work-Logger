@@ -49,6 +49,6 @@ If you can read this line, the Work OS add-on is not running, so the task list c
 ```
 
 ## Go to
-[[How_To_Use]] · [[All_Tasks]] · [[File_History]] · [[Files.base|Files]] · [[Situations]] · [[Inbox]] · [[Tasks]] · [[Task_Board.base|Task Board]] · [[Projects.base|Projects]] · [[Proof_of_Work]] · [[Sync_Setup]]
+[[How_To_Use]] · [[Task_Hub_and_Day_Logger]] · [[All_Tasks]] · [[File_History]] · [[Files.base|Files]] · [[Situations]] · [[Inbox]] · [[Tasks]] · [[Task_Board.base|Task Board]] · [[Projects.base|Projects]] · [[Proof_of_Work]] · [[Sync_Setup]]
 
 More: [[Days.base|Days]] · [[Meetings.base|Meetings]] · [[People.base|People]] · [[Knowledge.base|Knowledge]] · [[Task_Procedure]] · [[Habit_Engine]] · [[Focus_Rules]] · [[Company_Map]] · [[Company_Goals]] · [[Skills_Map]] · [[Work_Observations]] · [[Glossary]]

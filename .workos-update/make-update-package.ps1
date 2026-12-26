@@ -12,7 +12,7 @@ param([string]$Out)
 $ErrorActionPreference = 'Stop'
 
 $Vault = Split-Path -Parent $PSScriptRoot
-$Managed = @('work-os-logger', 'task-hub', 'periodic-notes')
+$Managed = @('work-os-logger', 'task-hub', 'focus-logger', 'periodic-notes')
 $Files = @('main.js', 'manifest.json', 'styles.css', 'README.md', 'LICENSE')
 if (-not $Out) { $Out = Split-Path -Parent $Vault }
 

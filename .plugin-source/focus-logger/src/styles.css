@@ -1,0 +1,41 @@
+/* ===== Day Logger ===== */
+.dl-choice { display: flex; align-items: flex-start; gap: var(--size-4-2); }
+.dl-choice-icon { display: inline-flex; flex: none; margin-top: 2px; color: var(--text-muted); }
+.dl-choice-icon svg { width: 16px; height: 16px; }
+.dl-where { display: flex; align-items: center; gap: var(--size-4-2); }
+.dl-where-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dl-where-name.is-empty { color: var(--text-muted); }
+.dl-lengths { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
+.vk-form .dl-lengths button { min-height: 32px; height: auto; padding: 0 var(--size-4-3); border: 0; box-shadow: none; background: var(--background-modifier-hover); }
+.vk-form .dl-lengths button:hover { background: var(--background-modifier-active-hover); }
+.is-mobile .vk-form .dl-lengths button { min-height: 44px; flex: 1; }
+/* An idea, a thought or a lesson has one time and no length. */
+.vk-form.is-note .dl-long, .vk-form.is-note .vk-time:nth-child(2) { display: none; }
+.vk-form.is-note .vk-times { grid-template-columns: minmax(0, 220px); }
+.vk-form.is-task .dl-log-only, .vk-form:not(.is-task) .dl-task-hint { display: none; }
+.vk-form .dl-what { font-size: 1.15em; font-weight: var(--font-semibold); overflow-wrap: anywhere; }
+
+/* ---------- status bar ---------- */
+.dl-status { display: inline-flex; align-items: center; gap: 6px; }
+.dl-status-icon { display: inline-flex; color: var(--text-muted); }
+.dl-status-icon svg { width: 14px; height: 14px; }
+.dl-status.is-running .dl-status-icon { color: var(--color-green); }
+.dl-status.is-paused .dl-status-icon { color: var(--color-orange); }
+.dl-status-text { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-status-clock { font-variant-numeric: tabular-nums; }
+.dl-ribbon-on { color: var(--color-green); }
+
+/* ---------- settings ---------- */
+.dl-group { border-bottom: 1px solid var(--background-modifier-border); }
+.dl-group > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--size-4-3); min-height: 44px; padding: var(--size-4-3) 0; cursor: pointer; list-style: none; }
+.dl-group > summary::-webkit-details-marker { display: none; }
+.dl-group > summary::before { content: "›"; width: 12px; color: var(--text-muted); transition: transform 120ms; }
+.dl-group[open] > summary::before { transform: rotate(90deg); }
+.dl-group > summary:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; border-radius: var(--radius-s); }
+.dl-group-name { font-weight: var(--font-semibold); }
+.dl-group-about { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dl-group-body { padding: 0 0 var(--size-4-4) var(--size-4-6); }
+.is-mobile .dl-group-body { padding-left: 0; }
+.dl-sample { margin: 0 0 var(--size-4-3); padding: var(--size-4-3); border-radius: var(--radius-m); background: var(--background-secondary); overflow-wrap: anywhere; }
+.dl-sample ul { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .dl-group > summary::before { transition: none; } }

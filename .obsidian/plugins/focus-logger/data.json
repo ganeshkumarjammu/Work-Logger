@@ -1,0 +1,9 @@
+{
+  "settings": {
+    "dailyHeading": "## Time Log",
+    "taskHeading": "## Time Log",
+    "timeStyle": "plain",
+    "minsField": true
+  },
+  "session": null
+}

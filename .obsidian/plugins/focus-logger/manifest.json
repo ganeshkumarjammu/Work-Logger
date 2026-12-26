@@ -1,0 +1,9 @@
+{
+  "id": "focus-logger",
+  "name": "Day Logger",
+  "version": "2.5.0",
+  "minAppVersion": "1.4.0",
+  "description": "Write down what you did, and your ideas, thoughts and lessons, as plain lines in your daily note. With a timer you can pause.",
+  "author": "Ganesh Kumar J",
+  "isDesktopOnly": false
+}

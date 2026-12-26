@@ -1,9 +1,9 @@
 {
   "id": "task-hub",
   "name": "Task Hub",
-  "version": "1.3.0",
+  "version": "1.21.1",
   "minAppVersion": "1.4.0",
-  "description": "Kanban board over every checkbox and task note, with a momentum bar (daily target, streak, week) and one-click Work OS timers. Notes stay the source of truth.",
+  "description": "Kanban board and project view over every checkbox, task note and project in your vault. Your notes stay the source of truth.",
   "author": "Ganesh Kumar J",
   "isDesktopOnly": false
 }

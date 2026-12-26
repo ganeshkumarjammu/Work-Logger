@@ -1,0 +1,20 @@
+{
+  "name": "day-logger",
+  "version": "2.5.0",
+  "description": "Write down what you did, and your ideas, thoughts and lessons, as plain lines in your daily note.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test": "esbuild test/flow.test.ts --bundle --platform=node --format=esm --alias:obsidian=./test/obsidian.ts --outfile=test/.out/flow.test.mjs --log-level=warning && node --test test/.out/flow.test.mjs test/offline.test.mjs"
+  },
+  "author": "Ganesh Kumar J",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "obsidian": "1.7.2",
+    "typescript": "5.6.3"
+  }
+}

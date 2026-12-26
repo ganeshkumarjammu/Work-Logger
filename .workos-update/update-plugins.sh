@@ -8,7 +8,7 @@
 #   DRY_RUN=1 ./update-plugins.sh          show what would change, change nothing
 set -euo pipefail
 
-MANAGED="work-os-logger task-hub periodic-notes"
+MANAGED="work-os-logger task-hub focus-logger periodic-notes"
 FILES="main.js manifest.json styles.css"
 SOURCE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC_PLUGINS="$SOURCE/.obsidian/plugins"
