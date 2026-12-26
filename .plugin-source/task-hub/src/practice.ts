@@ -56,8 +56,9 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   }).open() }, "Add a routine or practice");
   if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
   const { entries } = host.plugin.dayLog;
-  const total = focusedMinutes(store.book, entries, today, today);
-  const week = focusedMinutes(store.book, entries, addDays(today, -6), today);
+  const focus = host.plugin.focusDays();
+  const total = focusedMinutes(store.book, focus, today, today);
+  const week = focusedMinutes(store.book, focus, addDays(today, -6), today);
   if (week > 0) fact(foot, "timer", `${formatEst(total)} today · ${formatEst(week)} in 7 days`, `Focused ${formatEst(total)} today and ${formatEst(week)} in 7 days, tasks and routines together`);
   const now = discipline(store.book, entries, addDays(today, -1), 14);
   if (now.percent !== null) {

@@ -139,7 +139,7 @@ export class TodayPane {
       const now = Date.now();
       const run = host.plugin.focus.run;
       const running = run && run.pausedAt === null ? Math.max(0, Math.round((now - run.startedAt) / 60_000)) : 0;
-      const spent = focusedMinutes(host.plugin.practice.book, host.plugin.dayLog.entries, today, today) + running;
+      const spent = focusedMinutes(host.plugin.practice.book, host.plugin.focusDays(), today, today) + running;
       const left = timeLeft(s.dailyMinutes, spent, Math.round((onDay(now, s.dayEnd) - now) / 60_000));
       const over = spent - s.dailyMinutes;
       main.setText([spent > 0 ? `${formatEst(spent)} done` : "", over > 0 ? `${formatEst(over)} over` : left === 0 ? `day ended ${s.dayEnd}` : `${formatEst(left)} left`].filter((x) => x !== "").join(" · "));

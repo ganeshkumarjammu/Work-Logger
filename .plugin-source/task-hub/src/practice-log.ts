@@ -177,8 +177,19 @@ export function discipline(b: PracticeBook, plans: readonly DayEntry[], end: str
   return { kept, promised, percent: promised === 0 ? null : Math.round((kept / promised) * 100) };
 }
 
+/**
+ * Focused minutes on tasks, by day, added up from the Focus Log. A day it knows nothing about keeps the total
+ * its Day Log line has, from before there was a Focus Log.
+ */
+export function focusByDay(sessions: readonly FocusSession[], old: readonly DayEntry[]): { date: string; focus: number }[] {
+  const days = new Map<string, number>();
+  for (const s of sessions) if (!s.ritual) days.set(s.start.slice(0, 10), (days.get(s.start.slice(0, 10)) ?? 0) + s.minutes);
+  for (const e of old) if (!days.has(e.date) && e.focus > 0) days.set(e.date, e.focus);
+  return [...days].map(([date, focus]) => ({ date, focus }));
+}
+
 /** Focused minutes from `from` to `to`: the task timer plus every practice session. */
-export function focusedMinutes(b: PracticeBook, days: readonly DayEntry[], from: string, to: string): number {
+export function focusedMinutes(b: PracticeBook, days: readonly { date: string; focus: number }[], from: string, to: string): number {
   const inside = (d: string): boolean => d >= from && d <= to;
   return days.filter((e) => inside(e.date)).reduce((n, e) => n + e.focus, 0) + b.sessions.filter((s) => inside(s.date)).reduce((n, s) => n + s.minutes, 0);
 }

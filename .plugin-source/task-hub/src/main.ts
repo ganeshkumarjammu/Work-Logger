@@ -26,7 +26,7 @@ import { NewProjectModal, QuickAddModal } from "./quick-add";
 import { DEFAULT_SETTINGS, TaskHubSettingTab, needsWorkOsSetup, parseSettings, workOsSettings, type TaskHubSettings } from "./settings";
 import { TaskHubView, VIEW_TYPE } from "./view";
 import { TIME_BLOCK, dueToken, formatEst, scheduledToken } from "./parse";
-import { activePractices, editPlans, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
+import { activePractices, editPlans, focusByDay, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
 import { todayIso, type Mode } from "./ui";
 import { TaskWriter } from "./writer";
 
@@ -242,7 +242,7 @@ export default class TaskHubPlugin extends Plugin {
       cheer(activeDocument, null, routineCheer(book, p, today, minutes));
       return;
     }
-    const total = focusedMinutes(book, this.dayLog.entries, today, today);
+    const total = focusedMinutes(book, this.focusDays(), today, today);
     const part = (n: number): number => Math.min(1, Math.max(0, n / this.settings.dailyMinutes));
     const full = part(total) === 1 && part(total - minutes) < 1;
     cheer(activeDocument, null, {
@@ -410,12 +410,16 @@ export default class TaskHubPlugin extends Plugin {
         if (!session) return;
         if (session.ritual) return;
         await this.focusLog.add(session);
-        await this.dayLog.addFocus(session.start.slice(0, 10), minutes);
       })
       .then(() => (log && minutes > 0 ? this.logFocus(run, minutes) : undefined))
       .then(() => (session && run.practice !== null ? this.ritualNotes.relink(run.practice, session.start.slice(0, 10)) : undefined))
       .then(() => this.index.touch())
       .catch((e: unknown) => new Notice(`Could not save ${minutes} min: ${e instanceof Error ? e.message : String(e)}`, 0));
+  }
+
+  /** Minutes focused on tasks, day by day. Nothing extra is written for it. */
+  focusDays(): { date: string; focus: number }[] {
+    return focusByDay(this.focusLog.sessions, this.dayLog.entries);
   }
 
   /** Task times from the Focus Log and routine times from their own notes, together. */
@@ -486,8 +490,6 @@ export default class TaskHubPlugin extends Plugin {
     const change = (to?.minutes ?? 0) - (from?.minutes ?? 0);
     await this.record.change(why === undefined ? task : { ...task, why }, from, to, async () => {
       if (!from && to) await this.focusLog.add(to);
-      if (from) await this.dayLog.addFocus(from.start.slice(0, 10), -from.minutes);
-      if (to) await this.dayLog.addFocus(to.start.slice(0, 10), to.minutes);
     });
     if (change !== 0 || why !== undefined) await this.writer.apply(this.fresh(task), { ...(change !== 0 ? { addSpent: change } : {}), ...(why !== undefined && why !== task.why ? { why } : {}) });
     this.index.touch();

@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.28.1
+
+- **A focus on a task no longer touches the Day Log.** The day's total is added up from the Focus Log. The Day Log is written only by *Plan tomorrow*.
+
 ## What's new in 1.28.0
 
 - **Stopping the timer is rewarded too.** A routine shows your days in a row; a task shows the minutes you focused and how much of today's time that fills. Ticking a step throws a few pieces. Before, only ticking a task or routine did.

@@ -8,7 +8,7 @@ import {
 } from "../src/insight";
 import { addMonths, byDay, checkDay, comingUp, datesPatch, dayWords, monthDays, ritualsOn } from "../src/agenda";
 import { cleanListName, type Project, type Task } from "../src/model";
-import { activePractices, discipline, isDue, lastDue, turns, ended, focusedMinutes, tally, editPlans, missedDays, oldRecords, percentOf, replacePlan, routineSummary, withoutOldRecords, runNow, yearLines, type Practice } from "../src/practice-log";
+import { activePractices, discipline, isDue, lastDue, turns, ended, focusByDay, focusedMinutes, tally, editPlans, missedDays, oldRecords, percentOf, replacePlan, routineSummary, withoutOldRecords, runNow, yearLines, type Practice } from "../src/practice-log";
 import { bookOf, entriesOf, fileNameOf, formatPlan, holdsOldRecords, parseRoutine, timedOf, withOldRecords, withPlans } from "../src/routine-file";
 import { appendFocus, belongs, cleanName, withoutRoutines, diary, formatFocus, isWritten, nameOf, parseFocusLog, replaceFocus, shortDate, stampMs, whatOf, type FocusSession } from "../src/diary";
 import { describeSchedule, fallsOn, formatSchedule, parseSchedule, type Schedule } from "../src/schedule";
@@ -81,6 +81,9 @@ test("focus minutes: old day lines still read, new ones round-trip, totals add r
   assert.equal(formatDay({ ...e, focus: 0 }), old);
   const book = { practices: [], sessions: [{ date: "2026-12-24", name: "Japa", minutes: 15 }, { date: "2026-12-10", name: "Japa", minutes: 99 }] };
   assert.equal(focusedMinutes(book, [e], "2026-12-19", TODAY), 60);
+  // Added up from the Focus Log; a day from before it keeps its old total, and no day is counted twice.
+  const s = (start: string, minutes: number, ritual = false): FocusSession => ({ start, end: start, minutes, name: "x", ritual, note: null });
+  assert.deepEqual(focusByDay([s("2026-12-24 09:00", 20), s("2026-12-24 23:50", 30), s("2026-12-25 07:00", 9, true)], [e, { ...e, date: "2026-12-20", focus: 70 }]), [{ date: "2026-12-24", focus: 50 }, { date: "2026-12-20", focus: 70 }]);
 });
 
 test("time in days: read, written, and only one day's worth counts today", () => {

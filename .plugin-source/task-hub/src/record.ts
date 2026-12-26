@@ -179,7 +179,6 @@ export class Recorder {
       // An old time block becomes lines before this session is known, or it would be listed twice.
       if (file) await this.inTask(file, (t) => t);
       await this.plugin.focusLog.add(s);
-      await this.plugin.dayLog.addFocus(s.start.slice(0, 10), s.minutes);
       if (file) await this.inTask(file, (t) => this.summary(t, file, task.why, legacy));
     });
   }

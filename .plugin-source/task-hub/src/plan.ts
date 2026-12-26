@@ -132,7 +132,8 @@ export class PlanPane {
         done: all.filter((t) => t.status === "done" && t.completedOn === today).length,
         slipped: [...(before?.slipped ?? []), ...this.slips.values()],
         correction: (this.correction ?? "").trim(),
-        focus: before?.focus ?? 0,
+        // Written once, with the plan. A total from before the Focus Log stays.
+        focus: host.plugin.focusDays().find((e) => e.date === today)?.focus ?? 0,
       });
       this.slips.clear();
       this.reasons.clear();
