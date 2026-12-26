@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.24.1
+
+- **Windows have a warm honey frame** in every theme, so they stand apart from the page and the buttons stand out.
+
 ## What's new in 1.24.0
 
 - **A routine's note sums itself up** under *Summary*: consistency, days in a row, all days, done, missed, total time, and each month with the dates you missed. It's kept up to date, and what you write yourself stays.
