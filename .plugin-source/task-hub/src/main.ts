@@ -1,3 +1,4 @@
+import type { DeviceStore } from "../../shared/banner";
 import { ColourKeeper } from "../../shared/frame";
 import { CalendarTasks } from "./calendar";
 import { Notice, Plugin, TFile, TFolder, debounce, type PaneType } from "obsidian";
@@ -24,12 +25,14 @@ import { RitualNotes } from "./ritual-note";
 import { entriesOf } from "./routine-file";
 import { PracticeStore, moveOldRecords } from "./routine-store";
 import { NewProjectModal, QuickAddModal } from "./quick-add";
-import { DEFAULT_SETTINGS, TaskHubSettingTab, needsWorkOsSetup, parseSettings, workOsSettings, type TaskHubSettings } from "./settings";
+import { DEFAULT_SETTINGS, TaskHubSettingTab, deviceSettings, needsWorkOsSetup, parseSettings, withDevice, workOsSettings, type DeviceSettings, type TaskHubSettings } from "./settings";
 import { TaskHubView, VIEW_TYPE } from "./view";
 import { TIME_BLOCK, dueToken, formatEst, scheduledToken } from "./parse";
 import { activePractices, editPlans, focusByDay, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
 import { todayIso, type Mode } from "./ui";
 import { TaskWriter } from "./writer";
+
+const DEVICE_KEY = "task-hub-device";
 
 interface SettingsHost {
   setting?: { open(): void; openTabById(id: string): void };
@@ -79,7 +82,7 @@ export default class TaskHubPlugin extends Plugin {
 
   override async onload(): Promise<void> {
     const saved: unknown = await this.loadData();
-    this.settings = parseSettings(saved);
+    this.takeFile(saved);
     this.index = new TaskIndex(this.app, () => this.settings);
     this.writer = new TaskWriter(this.app, () => this.settings);
     this.focus = new FocusTimer(this);
@@ -258,8 +261,29 @@ export default class TaskHubPlugin extends Plugin {
     if (run && run.pausedAt === null) new CorrectModal(this, run).open();
   }
 
+  /** What the settings file holds now. The device's own part stays as it was found, so the file never changes for it. */
+  private inFile = "";
+  private fileDevice: DeviceSettings = deviceSettings(DEFAULT_SETTINGS);
+
+  private takeFile(saved: unknown): void {
+    const file = parseSettings(saved);
+    this.fileDevice = deviceSettings(file);
+    this.inFile = saved === null ? "" : JSON.stringify(file);
+    this.settings = withDevice(file, (this.app as DeviceStore).loadLocalStorage?.(DEVICE_KEY));
+  }
+
+  /** A sync brought new settings while Obsidian was open: use them, or the next save would undo them. */
+  override async onExternalSettingsChange(): Promise<void> {
+    this.takeFile(await this.loadData());
+    this.showSettings();
+  }
+
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
+    await this.saveStats();
+    this.showSettings();
+  }
+
+  private showSettings(): void {
     this.phoneHeader.sync();
     this.colours.show();
     this.banner.render();
@@ -565,9 +589,14 @@ export default class TaskHubPlugin extends Plugin {
     else this.openFocusPicker();
   }
 
-  /** Saves points/streak without rescanning the vault. */
+  /** Saves without rescanning the vault. The file is written only when a real setting changed. */
   async saveStats(): Promise<void> {
-    await this.saveData(this.settings);
+    (this.app as DeviceStore).saveLocalStorage?.(DEVICE_KEY, deviceSettings(this.settings));
+    const file: TaskHubSettings = { ...this.settings, ...this.fileDevice };
+    const text = JSON.stringify(file);
+    if (text === this.inFile) return;
+    this.inFile = text;
+    await this.saveData(file);
   }
 
   async goToCurrent(): Promise<void> {

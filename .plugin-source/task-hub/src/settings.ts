@@ -169,6 +169,25 @@ export const DEFAULT_SETTINGS: TaskHubSettings = {
   ritualFolder: "",
 };
 
+/**
+ * These change all day while you work. In the settings file, two devices would keep changing the same lines
+ * and every sync could end in a conflict, so each device remembers its own.
+ */
+const DEVICE_KEYS = ["folded", "calendarSide", "focusPoints", "bestStreak", "focusedCheckIns", "driftedCheckIns"] as const satisfies readonly (keyof TaskHubSettings)[];
+export type DeviceSettings = Pick<TaskHubSettings, (typeof DEVICE_KEYS)[number]>;
+
+export const deviceSettings = (s: TaskHubSettings): DeviceSettings => ({
+  folded: s.folded, calendarSide: s.calendarSide, focusPoints: s.focusPoints, bestStreak: s.bestStreak, focusedCheckIns: s.focusedCheckIns, driftedCheckIns: s.driftedCheckIns,
+});
+
+/** The file's settings, with what this device remembers on top. */
+export function withDevice(file: TaskHubSettings, device: unknown): TaskHubSettings {
+  if (typeof device !== "object" || device === null) return file;
+  const d = device as Record<string, unknown>;
+  const own = Object.fromEntries(DEVICE_KEYS.filter((k) => k in d).map((k) => [k, d[k]]));
+  return parseSettings({ ...file, ...own });
+}
+
 /** Clean, no repeats, and never a second Someday or Ignored. */
 export function parseLists(v: unknown, fallback: string[]): string[] {
   if (!Array.isArray(v)) return fallback;

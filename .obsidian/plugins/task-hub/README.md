@@ -26,6 +26,11 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 1.31.0
+
+- **Fewer sync conflicts.** The settings file (`data.json`) now changes only when you change a setting. Check-in points, closed sections and the calendar's layout are remembered on each device instead, so two devices no longer keep changing the same file.
+- Settings that arrive by sync while Obsidian is open are used right away.
+
 ## What's new in 1.30.0
 
 - **Phone: one button at the top of a note, not four.** Tap it for a menu with Task Hub, Focus and, if you use it, Day Logger. Tap beside the menu to close it. *Hide this button* takes it away; Settings → Task Hub → *Running task on screen* brings it back.
