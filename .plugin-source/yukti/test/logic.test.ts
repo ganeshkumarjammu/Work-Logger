@@ -17,8 +17,7 @@ import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parse
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
 import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
-import { KINDS_TEMPLATE } from "../src/kinds";
-import { fillKind, parseKinds, parseSkill, skillWords, withSkill } from "../src/skill";
+import { ROUTINE_TEMPLATE, lastAnswer, noteWords, withTemplate } from "../src/skill";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -751,39 +750,24 @@ test("no particular day: counted, never due, never missed", () => {
   }
 });
 
-test("every kind of routine: its parts go in once, and nothing it's counted from changes", () => {
-  const kinds = parseKinds(KINDS_TEMPLATE);
-  assert.equal(kinds.length, 9);
-  assert.deepEqual(kinds.map((k) => k.example !== null), [true, true, true, false, false, false, false, false, true]);
+test("the template goes into a new routine's note once, and nothing it's counted from changes", () => {
   const own = ["## Summary", "## Notes", "## Time log"];
-  const note = "---\ntype: routine\n---\n\n# X\n\n**Why:** y\n**Plan:** 5m · every day · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 5m\n";
-  for (const k of kinds) {
-    const body = fillKind(k.body, { title: "X", date: "2026-12-27", test: "" });
-    const done = withSkill(note, body, own);
-    assert.equal(/{{|- \[ \]/.test(done), false, k.name);
-    assert.equal(withSkill(done, body, own), done, k.name);
-    assert.deepEqual(done.match(/^## (?:Summary|Notes|Time log)$/gm), own, k.name);
-    const [a, b] = [parseRoutine(done, "X"), parseRoutine(note, "X")];
-    assert.deepEqual([a?.plans, a?.lines], [b?.plans, b?.lines], k.name);
-    // Only a skill asks for what to do better; without a number of yours, none is asked.
-    assert.deepEqual([a?.skill.kind, a?.skill.test, a?.skill.ask === ""], [true, "", k === kinds[0]], k.name);
-  }
-  assert.equal(parseSkill(note).kind, false);
+  const note = "# X\n\n**Why:** y\n**Plan:** 5m · every day · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 5m\n";
+  const done = withTemplate(note, ROUTINE_TEMPLATE, {}, own);
+  assert.deepEqual(done.match(/^## .+$/gm), ["## Summary", "## Getting better", "## Notes", "## Time log"]);
+  assert.equal(withTemplate(done, ROUTINE_TEMPLATE, {}, own), done);
+  const [a, b] = [parseRoutine(done, "X"), parseRoutine(note, "X")];
+  assert.deepEqual([a?.plans, a?.lines, a?.next], [b?.plans, b?.lines, null]);
+  // Your own, in any language. Words above its first part, and headings the note uses itself, are left out.
+  const mine = withTemplate(note, "---\ntype: x\n---\nHow to use this.\n\n## Mejorar {{title}}\n**Qué ayuda:** \n\n## Notes\nno\n", { title: "X" }, own);
+  assert.equal(mine, note.replace("## Notes", "## Mejorar X\n**Qué ayuda:**\n\n## Notes"));
+  assert.equal(withTemplate(note, "nothing here", {}, own), note);
 });
 
-test("the last number and answer are read back for the next start", () => {
-  const first = parseKinds(KINDS_TEMPLATE)[0];
-  const body = fillKind(first?.body ?? "", { title: "V", date: "2026-12-27", test: "10 serves: how many go in?" });
-  let t = withDayNote(`# V\n\n${body}\n\n## Notes\n`, "## Notes", "2026-12-27", skillWords("Windy", "3/10", "Toss higher", true));
-  t = withDayNote(t, "## Notes", "2026-12-29", skillWords("", "5/10", "", true));
-  const s = parseSkill(t);
-  assert.deepEqual([s.label, s.test, s.scores.map((x) => x.score), s.last], ["My test", "10 serves: how many go in?", ["3/10", "5/10"], { day: "2026-12-27", words: "Toss higher", fix: true }]);
-  assert.deepEqual(parseSkill(withDayNote(t, "## Notes", "2026-12-30", skillWords("", "", "calm", false))).last, { day: "2026-12-30", words: "calm", fix: false });
-  assert.equal(skillWords(" ", "", "", true), "");
-});
-
-test("your own kinds: any language, words outside a kind are left alone", () => {
-  const mine = parseKinds("---\ntype: x\n---\nIntro\n\n# How to use this\nJust words.\n\n# Jardín\n\n## Cómo lo hago\n\n**Ask me after:** ¿Qué planta necesita agua?\n");
-  assert.deepEqual(mine.map((k) => [k.name, k.ask, k.example]), [["Jardín", "¿Qué planta necesita agua?", null]]);
-  assert.deepEqual(parseKinds("nothing here"), []);
+test("the last answer is read back for the next start", () => {
+  let t = withDayNote("# V\n\n## Notes\n", "## Notes", "2026-12-27", noteWords("Windy", "Toss higher"));
+  t = withDayNote(t, "## Notes", "2026-12-29", noteWords("Good day", ""));
+  assert.equal(lastAnswer(t), "Toss higher");
+  assert.equal(lastAnswer(withDayNote(t, "## Notes", "2026-12-30", noteWords("", "Sleep early"))), "Sleep early");
+  assert.equal(noteWords(" ", ""), "");
 });

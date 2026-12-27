@@ -5,8 +5,7 @@ import type YuktiPlugin from "./main";
 import { retitle, withDayNote } from "./note-log";
 import type { Practice } from "./practice-log";
 import { fileNameOf, withPlans } from "./routine-file";
-import { KINDS_TEMPLATE } from "./kinds";
-import { FIX, fillKind, parseKinds, skillWords, withSkill, type Kind, type Skill } from "./skill";
+import { QUESTION, ROUTINE_TEMPLATE, noteWords, withTemplate } from "./skill";
 import { cleanFieldText } from "./model";
 import { routineFolder } from "./routine-store";
 
@@ -27,18 +26,11 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
   return area;
 }
 
-/** What its kind asks: its number, when it has one, and one question. */
-export function skillFields(box: HTMLElement, skill: Skill | null): { words: (note: string) => string } {
-  const line = (label: string, placeholder: string): HTMLInputElement => {
-    const wrap = box.createEl("label", { cls: "vk-field" });
-    wrap.createSpan({ text: label });
-    return wrap.createEl("input", { type: "text", attr: { placeholder, autocomplete: "off" } });
-  };
-  const last = skill?.scores[skill.scores.length - 1];
-  const score = skill?.test ? line(`${skill.label}: ${skill.test}`, last ? `Last time: ${last.score}` : "A number, e.g. 6 or 6/10") : null;
-  const ask = skill?.ask ?? "";
-  const said = line(ask || FIX, "Optional. Shown when you start again");
-  return { words: (note) => skillWords(note, cleanFieldText(score?.value ?? ""), cleanFieldText(said.value), ask === "") };
+/** Asked after every time, of every routine. */
+export function nextField(box: HTMLElement): HTMLInputElement {
+  const wrap = box.createEl("label", { cls: "vk-field" });
+  wrap.createSpan({ text: QUESTION });
+  return wrap.createEl("input", { type: "text", attr: { placeholder: "Optional. You'll see it when you start again", autocomplete: "off" } });
 }
 
 /** One note per routine, made with the routine itself: its plan, its times and your words. The daily note only gets a link. */
@@ -77,30 +69,12 @@ export class RitualNotes {
     return file;
   }
 
-  /** The kinds in your template, or the built-in ones when it has none. */
-  async kinds(): Promise<Kind[]> {
-    const { skillTemplate: at } = this.plugin.settings;
+  /** Puts your template, or the built-in one, into a new routine's note. */
+  async fill(p: Practice, file: TFile): Promise<void> {
+    const { skillTemplate: at, taskLogHeading } = this.plugin.settings;
     const own = at ? this.app.vault.getAbstractFileByPath(at.endsWith(".md") ? at : `${at}.md`) : null;
-    const mine = own instanceof TFile ? parseKinds(await this.app.vault.cachedRead(own)) : [];
-    return mine.length > 0 ? mine : parseKinds(KINDS_TEMPLATE);
-  }
-
-  /** Adds the parts of its kind. Resolves to the way back, or null when they're all there already. */
-  async setKind(p: Practice, kind: Kind, test: string): Promise<(() => Promise<void>) | null> {
-    const file = await this.make(p);
-    const body = fillKind(kind.body, { title: p.name, date: stamp(Date.now()).slice(0, 10), test });
-    let before = "";
-    let after = "";
-    await this.plugin.practice.write(file, (t) => {
-      before = t;
-      after = withSkill(t, body, ["## Summary", HEADING, this.plugin.settings.taskLogHeading]);
-      return after;
-    });
-    if (before === after) return null;
-    return () => this.plugin.practice.write(file, (t) => {
-      if (t !== after) throw new Error("the note has changed since. Take the parts out by hand.");
-      return before;
-    });
+    const template = own instanceof TFile ? await this.app.vault.cachedRead(own) : ROUTINE_TEMPLATE;
+    await this.plugin.practice.write(file, (t) => withTemplate(t, template, { title: p.name, date: stamp(Date.now()).slice(0, 10) }, ["## Summary", HEADING, taskLogHeading]));
   }
 
   /** Changes the plan lines of a routine that has a note. */
@@ -174,8 +148,8 @@ export class RitualNoteModal extends Modal {
     const box = form.createDiv({ cls: "vk-box" });
     const area = noteField(box, "What did you notice today?", "What went well, what was hard, what to try next…");
     const err = box.querySelector<HTMLElement>(".vk-err");
-    const skill = skillFields(box, plugin.practice.find(p.name)?.note.skill ?? null);
-    this.words = () => skill.words(area.value);
+    const next = nextField(box);
+    this.words = () => noteWords(area.value, cleanFieldText(next.value));
     const actions = form.createDiv({ cls: "vk-actions" });
     actions.createEl("button", { text: "Open its note", attr: { type: "button" } }).addEventListener("click", () => {
       // Words already typed go with you.

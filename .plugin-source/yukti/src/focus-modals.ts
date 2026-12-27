@@ -7,7 +7,8 @@ import { STATUSES, activeStep, cleanFieldText, openSteps, type Task } from "./mo
 import { LATE_MS, runLabel, type FocusRun } from "./focus";
 import { formatEst } from "./parse";
 import type { Practice } from "./practice-log";
-import { noteField, skillFields } from "./ritual-note";
+import { nextField, noteField } from "./ritual-note";
+import { noteWords } from "./skill";
 import { OtherTimeModal } from "./time-select";
 
 /** A page for a task with its own note, a tick box for one line in a note. */
@@ -251,11 +252,9 @@ export class StartRoutineModal extends Modal {
     this.titleEl.setText(`Start: ${p.name}`);
     const form = this.contentEl.createEl("form", { cls: "vk-form", attr: { novalidate: "" } });
     const box = form.createDiv({ cls: "vk-box" });
-    const skill = plugin.practice.find(p.name)?.note.skill;
-    const last = skill?.scores[skill.scores.length - 1];
     // What you told yourself last time comes first: that's how one session makes the next one better.
-    if (skill?.last) box.createEl("p", { cls: "th-checkin-task", text: `${skill.last.fix ? "Do better now" : "Last time you said"}: ${skill.last.words}` });
-    if (skill?.test) box.createEl("p", { cls: "vk-hint", text: `${skill.label}: ${skill.test}${last ? ` Last time: ${last.score}` : ""}` });
+    const next = plugin.practice.find(p.name)?.note.next;
+    if (next) box.createEl("p", { cls: "th-checkin-task", text: `Last time you said: ${next}` });
     const what = textField(box, { label: "What will I do?", placeholder: "e.g. 20 minutes of breathing", value: "", ...(p.why ? { hint: `For: ${p.why}` } : {}) });
     reminder(form.createDiv({ cls: "vk-box" }), plugin.app, remind, (m) => {
       remind = m;
@@ -301,10 +300,10 @@ export class StopModal extends Modal {
     const did = form.createDiv({ cls: "vk-box" });
     did.createEl("p", { cls: "th-checkin-task", text: runLabel(run) });
     if (missed !== null) did.createEl("p", { cls: "vk-hint", text: `The check-in at ${clockOf(missed)} wasn't answered, so the end is set to that time. Change it if you worked longer.` });
-    // A routine has its own note, so there's room for more than one line.
+    // A routine asks one thing, plus room for a longer note. What you did was said at the start.
     const ritual = run.practice === null ? null : (plugin.practice.book.practices.find((p) => p.name === run.practice) ?? null);
-    const got = textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
-    const skill = ritual ? skillFields(did, plugin.practice.find(ritual.name)?.note.skill ?? null) : null;
+    const got = ritual ? null : textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
+    const next = ritual ? nextField(did) : null;
     const note = ritual ? noteField(did, "Anything to note?", "Optional. It's kept in this routine's own note") : null;
     const when = form.createDiv({ cls: "vk-box" });
     const row = when.createDiv({ cls: "vk-times" });
@@ -333,16 +332,16 @@ export class StopModal extends Modal {
         return;
       }
       if (plugin.focus.run?.startedAt === run.startedAt) {
-        const said = cleanFieldText(got.input.value);
+        const said = cleanFieldText(got?.input.value ?? "");
         const minutes = plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(run.what ? { got: said } : { what: said }) });
         void plugin.cheerStop(run.what ? run : { ...run, what: said }, run.banked + minutes);
-        const words = skill?.words(note?.value ?? "") ?? "";
+        const words = noteWords(note?.value ?? "", cleanFieldText(next?.value ?? ""));
         // If it can't be saved, the words stay on screen to copy.
         if (ritual && words) void plugin.ritualNotes.write(ritual, stamp(span.start).slice(0, 10), words).catch((e2: unknown) => new Notice(`Could not save your note (${e2 instanceof Error ? e2.message : String(e2)}). You wrote:\n${words}`, 0));
       }
       this.finish(false);
     });
-    window.setTimeout(() => got.input.focus(), 0);
+    window.setTimeout(() => (next ?? got?.input)?.focus(), 0);
   }
 
   private finish(goOn: boolean): void {
