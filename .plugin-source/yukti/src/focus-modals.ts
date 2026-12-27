@@ -50,7 +50,7 @@ export interface StartAnswers {
 
 /** 5, 10, 25, 45 minutes, an hour, no limit, or your own. */
 const reminder = (parent: HTMLElement, app: App, now: number, onSet: (minutes: number) => void): void =>
-  minuteChoices(parent, app, { label: "Remind me every", usual: [5, 10, 25, 45, 60], none: "No limit", max: 480 }, now, onSet);
+  minuteChoices(parent, app, { label: "Remind me every", usual: [5, 10, 25, 45, 60], none: "No reminder", max: 480 }, now, onSet);
 
 /** One tap for the usual lengths, "Other…" for the rest. */
 export function minuteChoices(parent: HTMLElement, app: App, o: { label: string; usual: readonly number[]; none?: string; max: number }, now: number, onSet: (minutes: number) => void): void {
@@ -247,7 +247,7 @@ export class StartRoutineModal extends Modal {
 
   override onOpen(): void {
     const { plugin, p } = this;
-    let remind = plugin.settings.checkInMinutes;
+    let remind = plugin.settings.routineRemindMinutes;
     this.modalEl.addClass("th-focus-modal");
     this.titleEl.setText(`Start: ${p.name}`);
     const form = this.contentEl.createEl("form", { cls: "vk-form", attr: { novalidate: "" } });

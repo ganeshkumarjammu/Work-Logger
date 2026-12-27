@@ -41,6 +41,8 @@ export interface YuktiSettings {
   showStatusBar: boolean;
   /** Minutes between "still focused?" check-ins. */
   checkInMinutes: number;
+  /** The same for a routine's timer. 0 = no reminder. */
+  routineRemindMinutes: number;
   /** Rewards: persisted across sessions. */
   focusPoints: number;
   bestStreak: number;
@@ -128,6 +130,7 @@ export const DEFAULT_SETTINGS: YuktiSettings = {
   fieldFormat: "dataview",
   showStatusBar: true,
   checkInMinutes: 25,
+  routineRemindMinutes: 0,
   focusPoints: 0,
   bestStreak: 0,
   focusedCheckIns: 0,
@@ -278,6 +281,7 @@ export function parseSettings(raw: unknown): YuktiSettings {
     fieldFormat: r["fieldFormat"] === "emoji" ? "emoji" : "dataview",
     showStatusBar: typeof r["showStatusBar"] === "boolean" ? r["showStatusBar"] : d.showStatusBar,
     checkInMinutes: int(r["checkInMinutes"], d.checkInMinutes, 1, 180),
+    routineRemindMinutes: int(r["routineRemindMinutes"], d.routineRemindMinutes, 0, 180),
     focusPoints: int(r["focusPoints"], 0, 0, Number.MAX_SAFE_INTEGER),
     bestStreak: int(r["bestStreak"], 0, 0, 100000),
     focusedCheckIns: int(r["focusedCheckIns"], 0, 0, Number.MAX_SAFE_INTEGER),
@@ -396,6 +400,7 @@ export class YuktiSettingTab extends PluginSettingTab {
     // ---------- 1. Focus ----------
     const focus = this.group("Focus", "What you're asked, and how often you're reminded");
     slider(focus, "Remind me every … minutes", "The usual choice in the Start focus window. Yukti asks whether you stayed on the task. An honest yes is 10 points and a longer streak.", s.checkInMinutes, 1, 90, (v) => ({ checkInMinutes: v }));
+    slider(focus, "Remind me during a routine every … minutes", "The usual choice when you start a routine. 0 = no reminder.", s.routineRemindMinutes, 0, 90, (v) => ({ routineRemindMinutes: v }));
     toggle(focus, "Ask what can distract me", "Before each focus, asks what may pull you away and tells you to remove it. Check-ins remind you of it. Purpose is always asked.", s.askDistraction, (v) => ({ askDistraction: v }));
     toggle(focus, "One timer at a time", "If Day Logger's or Work OS Logger's timer is running, asks to pause it first, and offers to go back to it afterwards. Only matters if you use one of them.", s.oneClock, (v) => ({ oneClock: v }));
     const total = s.focusedCheckIns + s.driftedCheckIns;

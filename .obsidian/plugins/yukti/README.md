@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.3.2
+
+- **A routine starts with no reminder.** You can still pick one each time you start, or change the usual choice in Settings → *Remind me during a routine every … minutes*. Tasks keep their own reminder.
+
 ## What's new in 2.3.1
 
 - **Every routine helps you get better, with one question.** After each time Yukti asks *What will help me next time?* Your answer is the first thing you see when you start again. It's optional.

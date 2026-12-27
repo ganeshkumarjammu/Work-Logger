@@ -149,3 +149,8 @@ test("Work OS's timer can be paused and brought back, and an idle one is never i
   await clock.resume();
   assert.deepEqual(calls, ["stop", "start 04_Tasks/Renew_pass.md call"]);
 });
+
+test("a routine has no reminder unless you set one; tasks keep theirs", () => {
+  assert.deepEqual([parseSettings({}).routineRemindMinutes, parseSettings({ checkInMinutes: 25 }).routineRemindMinutes, parseSettings({ routineRemindMinutes: 10 }).routineRemindMinutes], [0, 0, 10]);
+  assert.equal(parseSettings({}).checkInMinutes, 25);
+});
