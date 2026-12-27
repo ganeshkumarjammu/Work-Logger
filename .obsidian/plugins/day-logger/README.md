@@ -18,6 +18,11 @@ Works fully offline. No network calls, no accounts, no analytics, no code loaded
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
 
+## What's new in 2.9.1
+
+- **A much smaller Log window.** The title row is gone and one slim box is left to type in. The three choices sit beside the ✕, and *Save* sits beside the time.
+- **Tighter Start and Stop windows on a phone,** with nothing under the ✕. *No reminder* is now *Off*, so the reminder choices fit on one row.
+
 ## What's new in 2.9.0
 
 - **One look for every line, on every device:** the time first, then how long, then what. What you wrote about it goes below, and only when you wrote something:
@@ -38,7 +43,7 @@ What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDr
 
 ## What's new in 2.8.1
 
-- **The timer asks *Still doing this?* after 10 minutes,** not 45, unless you chose another time. *No reminder* is in the same Start window; Settings → *Timer* changes the usual choice (0 = none).
+- **The timer asks *Still doing this?* after 10 minutes,** not 45, unless you chose another time. *Off* is in the same Start window; Settings → *Timer* changes the usual choice (0 = none).
 
 ## What's new in 2.8.0
 

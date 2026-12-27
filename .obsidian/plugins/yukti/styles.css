@@ -18,8 +18,8 @@ body .prompt.vk-prompt { background: var(--background-primary); }
 .modal .vk-box .vk-time-box { border-color: var(--vk-edge); }
 .modal .vk-box .vk-time-box input[type="text"] { border: 0; }
 .modal .vk-box :is(input, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-.modal .vk-box .vk-choices-row label, .modal .vk-box button:not(.vk-text-btn, .th-pick-title, .mod-cta, .vk-time-box button) { border: 1px solid var(--vk-edge); box-shadow: none; }
-.modal .vk-box .vk-choices-row label:has(input:checked), .modal .vk-box button[aria-pressed="true"] { border-color: var(--interactive-accent); }
+.modal:has(.vk-box) .vk-choices-row label, .modal .vk-box button:not(.vk-text-btn, .th-pick-title, .mod-cta, .vk-time-box button) { border: 1px solid var(--vk-edge); box-shadow: none; }
+.modal:has(.vk-box) .vk-choices-row label:has(input:checked), .modal .vk-box button[aria-pressed="true"] { border-color: var(--interactive-accent); }
 .modal:has(.vk-box) :is(.vk-form, .th-quick) { gap: var(--size-4-2); }
 .modal:has(.vk-box) .modal-content > .vk-box + form { margin-top: var(--size-4-2); }
 :is(.vk-form, .th-quick, .th-checkin) :is(input[type="text"], textarea, select, button:not(.vk-text-btn)) { border-radius: var(--radius-m); }
@@ -155,26 +155,34 @@ body > .vk-banner.is-pill ~ .vk-banner.is-pill { bottom: 112px; }
 @media (prefers-reduced-motion: reduce) { body > .vk-banner.is-pill .vk-banner-icon { animation: none; } }
 /* Typing on a phone: the keyboard needs the room more than the timer does. */
 body.is-phone:has(.modal-container) > .vk-banner { visibility: hidden; }
-.is-mobile .vk-form input[type="text"], .is-mobile .vk-form select, .is-mobile .vk-form .vk-time-box button, .is-mobile .vk-form .vk-choices-row label, .is-mobile .vk-actions button { min-height: 44px; }
+.is-mobile .vk-form input[type="text"], .is-mobile .vk-form select, .is-mobile .vk-form .vk-time-box button, .is-mobile .vk-form .vk-choices-row label, .is-mobile .vk-actions > button { min-height: 44px; }
 .is-mobile .vk-form .vk-time-box button { width: 38px; }
 .is-mobile .modal .vk-box { padding-inline: 10px; }
 .is-mobile .modal .vk-times { gap: var(--size-4-2); }
 .is-mobile .vk-form .vk-time-box input[type="text"] { height: 44px; }
 .is-mobile .vk-form button.vk-text-btn { min-height: 36px; padding: 0 8px; }
 .is-mobile .vk-check { min-height: 44px; }
-.is-mobile .vk-actions button { flex: 1 1 auto; }
+.is-mobile .vk-actions > button { flex: 1 1 auto; }
 /* Phone windows end where the keyboard begins, are only as tall as they need to be, and keep their button in sight. */
 .is-phone .modal-container:has(.vk-box) { bottom: var(--keyboard-height, 0px); }
 .is-phone .modal:has(.vk-box) { height: auto; min-height: 0; max-height: calc(100% - var(--safe-area-inset-top, 0px) - 12px); }
-.is-phone .modal:has(.vk-box) .modal-header { padding: 10px var(--size-4-4) 0; }
-.is-phone .modal:has(.vk-box) .modal-content { min-height: 0; padding: var(--size-4-2) 10px 0; }
-.is-phone .modal .vk-box { gap: var(--size-4-2); padding-block: 10px; }
+.is-phone .modal:has(.vk-box) .modal-header { align-items: center; min-height: 40px; padding: 0 48px; justify-content: center; }
+.is-phone .modal:has(.vk-box) .modal-close-button { top: 0; inset-inline-end: 6px; height: 40px; }
+.is-phone .modal:has(.vk-box) .modal-content { min-height: 0; padding: 0 var(--size-4-2) 0; }
+.is-phone .modal.dl-log .modal-content { padding-top: var(--size-4-2); }
+.is-phone .modal .vk-box { gap: 6px; padding: var(--size-4-2); }
+.is-phone .modal:has(.vk-box) :is(.vk-form, .th-quick) { gap: 6px; }
+.is-phone .modal .vk-field, .is-phone .modal .vk-choices legend { gap: 2px; margin-bottom: 2px; }
+.is-phone .modal .vk-field { margin-bottom: 0; }
+.is-phone .modal .vk-time-head { margin-bottom: 0; }
+.is-phone .modal .vk-form .vk-time-head .vk-text-btn { min-height: 28px; }
+.is-phone .modal .vk-form .vk-choices-row label { min-height: 40px; padding-inline: 10px; }
 .is-phone .vk-field :is(input, textarea) { scroll-margin: 28px 0 72px; }
-.is-phone .vk-form textarea { field-sizing: content; min-height: 52px; max-height: 8em; resize: none; }
+.is-phone .vk-form textarea { field-sizing: content; min-height: 44px; max-height: 8em; padding-block: 9px; resize: none; }
 .is-phone .modal:has(.vk-box) :is(.vk-form > .vk-actions, .th-quick > button[type="submit"]) { position: sticky; bottom: 0; z-index: 1; }
-.is-phone .modal:has(.vk-box) .vk-form > .vk-actions { margin-inline: -10px; padding: 0 10px 10px; background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); }
+.is-phone .modal:has(.vk-box) .vk-form > .vk-actions { margin-inline: calc(-1 * var(--size-4-2)); padding: 0 var(--size-4-2) var(--size-4-2); background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); }
 .is-phone.theme-dark .modal:has(.vk-box) .vk-form > .vk-actions { background: color-mix(in srgb, var(--vk-frame) 21%, var(--vk-base)); }
-.is-phone .modal .th-quick { padding-bottom: 10px; }
+.is-phone .modal .th-quick { padding-bottom: var(--size-4-2); }
 .vk-form .vk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 900px) { .workspace-split > .vk-banner .vk-banner-label { display: none; } }
 @media (max-width: 700px) { .workspace-split > .vk-banner .vk-banner-times { display: none; } }

@@ -26,6 +26,11 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.4.1
+
+- **Smaller windows on a phone.** The title is on the same row as the ✕, and the empty space between the boxes is cut.
+- *No reminder* is now *Off*, so the reminder choices take fewer rows.
+
 ## What's new in 2.4.0
 
 - **One look for every line in the daily note:** the time first, then how long, then what: `- 11:20-12:05 · 45m · **[[Goals]]**: Step 1`, `- 06:30 · ✓ 10m · **[[Exercise]]**`, `- 15:10 · ✓ finished · **[[Pay rent]]**`. Day Logger 2.9 writes the same way.

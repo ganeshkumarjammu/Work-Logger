@@ -189,7 +189,7 @@ const LENGTHS = [10, 25, 45, 60] as const;
 
 /** A task is something still to do, so it isn't a line in the log: it needs only its words. */
 type LogKind = Kind | "task";
-const TASK = { label: "Task", ask: "What needs doing?", example: "e.g. Call the bank" };
+const TASK = { label: "Task", ask: "What needs doing?" };
 
 export class LogModal extends FormModal {
   private what!: TextBox;
@@ -198,6 +198,7 @@ export class LogModal extends FormModal {
   private where!: WhereField;
   private more!: HTMLDetailsElement;
   private says!: HTMLElement;
+  private hint: HTMLElement | null = null;
   /** The usual task is only offered for activities: an idea is rarely about what you did last. */
   private aside: Target | null = null;
   /** Did you set the start yourself? Then a length counts from there. */
@@ -209,18 +210,23 @@ export class LogModal extends FormModal {
   }
 
   override onOpen(): void {
+    this.modalEl.addClass("dl-log");
     this.finish("Log", "Save");
+    // When and where, beside the button.
+    this.form.querySelector(".vk-actions")?.prepend(...[this.hint, this.more].filter((el) => el !== null));
+    this.paint();
   }
 
   protected build(form: HTMLFormElement): void {
+    choices<LogKind>(form, { label: "What is it?", hideLabel: true, options: [...KINDS.map((k) => ({ value: k, label: KIND_INFO[k].label })), ...(this.tasks ? [{ value: "task" as const, label: TASK.label }] : [])], value: this.kind, onChange: (k) => this.show(k) });
     const first = form.createDiv({ cls: "vk-box" });
-    choices<LogKind>(first, { label: "What is it?", hideLabel: true, options: [...KINDS.map((k) => ({ value: k, label: KIND_INFO[k].label })), ...(this.tasks ? [{ value: "task" as const, label: TASK.label }] : [])], value: this.kind, onChange: (k) => this.show(k) });
     this.what = textBox(first, { label: "", name: "text", lines: 2 });
-    if (this.tasks) first.createEl("p", { cls: "vk-hint dl-task-hint", text: `Goes to ${this.tasks.inbox}. It isn't written in the log.` });
+    this.what.label.addClass("vk-sr");
+    if (this.tasks) this.hint = form.createEl("p", { cls: "vk-hint dl-task-hint", text: `Goes to ${this.tasks.inbox}. It isn't written in the log.` });
 
     const long = first.createDiv({ cls: "vk-field dl-long", attr: { role: "group", "aria-label": "How long did it take?" } });
-    long.createSpan({ text: "How long did it take?" });
     const row = long.createDiv({ cls: "dl-lengths" });
+    row.createSpan({ cls: "vk-hint", text: "Took" });
     for (const m of LENGTHS) row.createEl("button", { text: m === 60 ? "1h" : `${m}m`, attr: { type: "button" } }).addEventListener("click", () => this.took(m));
 
     // Closed: it says when, how long and where, and opens only to change that.
@@ -274,7 +280,7 @@ export class LogModal extends FormModal {
     const act = this.kind === "activity";
     const info = this.kind === "task" ? TASK : KIND_INFO[this.kind];
     this.what.label.setText(info.ask);
-    this.what.input.placeholder = info.example;
+    this.what.input.placeholder = info.ask;
     this.form.toggleClass("is-task", this.kind === "task");
     this.form.querySelector("button[type=submit]")?.setText(this.kind === "task" ? "Add task" : "Save");
     this.form.toggleClass("is-note", !act);
@@ -318,7 +324,7 @@ function reminder(form: HTMLElement, value: number, onSet: (m: number) => void):
   const all = value > 0 && !usual.includes(value) ? [...usual, value].sort((a, b) => a - b) : usual;
   choices(form, {
     label: "Remind me after",
-    options: [...all.map((m) => ({ value: String(m), label: m === 60 ? "1h" : m > 60 ? duration(m) : `${m}m` })), { value: "0", label: "No reminder" }],
+    options: [...all.map((m) => ({ value: String(m), label: m === 60 ? "1h" : m > 60 ? duration(m) : `${m}m` })), { value: "0", label: "Off" }],
     value: String(value),
     onChange: (v) => onSet(Number(v)),
   });

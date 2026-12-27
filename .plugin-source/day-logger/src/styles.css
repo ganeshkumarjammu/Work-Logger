@@ -5,13 +5,31 @@
 .dl-where { display: flex; align-items: center; gap: var(--size-4-2); }
 .dl-where-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dl-where-name.is-empty { color: var(--text-muted); }
-.dl-lengths { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
+.dl-lengths { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-4-1); }
 .vk-form .dl-lengths button { min-height: 32px; height: auto; padding: 0 var(--size-4-3); border: 0; box-shadow: none; background: var(--background-modifier-hover); }
 .vk-form .dl-lengths button:hover { background: var(--background-modifier-active-hover); }
-.is-mobile .vk-form .dl-lengths button { min-height: 44px; flex: 1; }
-/* One row for what it is, on any phone. */
-.is-phone .dl-modal .vk-choices:has(> .vk-sr) .vk-choices-row { flex-wrap: nowrap; }
-.is-phone .dl-modal .vk-choices:has(> .vk-sr) label { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
+.is-mobile .vk-form .dl-lengths button { min-height: 40px; flex: 1; }
+/* The Log window is one small sheet: no title row, one slim light box to type in, and Save beside the time. */
+.modal.dl-log { width: min(460px, 100%); min-height: 0; }
+.dl-log .modal-header { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.dl-log .vk-form, .dl-log .vk-form .vk-box { gap: var(--size-4-2); }
+.modal.dl-log .vk-form .vk-box { padding: var(--size-4-2); }
+.modal.dl-log .vk-form .vk-box.vk-more { padding-block: 0; }
+.modal.dl-log .vk-form .vk-box.vk-more[open] { padding-bottom: var(--size-4-2); }
+.dl-log .vk-err:empty { display: none; }
+.dl-log .vk-choices { padding-inline-end: 32px; }
+.dl-log .vk-form .vk-choices-row label { flex: 1 1 auto; justify-content: center; }
+.dl-log .vk-form .vk-actions { flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.dl-log .vk-actions > :is(.vk-more, .dl-task-hint) { flex: 1 1 0; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.dl-log .vk-actions > .vk-more[open] { flex-basis: 100%; }
+.dl-log .vk-more summary { overflow-wrap: anywhere; }
+.dl-log .vk-more-body { gap: var(--size-4-2); padding-top: 0; }
+.is-phone .dl-log .vk-form .vk-actions > button { flex: 0 0 auto; min-width: 88px; }
+.is-phone .dl-log .vk-more summary { min-height: 44px; }
+/* Opened, it's too tall to stay stuck to the bottom. */
+.is-phone .modal.dl-log .vk-form > .vk-actions:has(> .vk-more[open]) { position: static; }
+.is-phone .dl-log .vk-choices { padding-inline-end: 44px; }
+.is-phone .dl-log .modal-close-button { top: var(--size-4-2); inset-inline-end: var(--size-4-1); }
 /* A note has one time and no length. */
 .vk-form.is-note .dl-long, .vk-form.is-note .vk-time:nth-child(2) { display: none; }
 .vk-form.is-note .vk-times { grid-template-columns: minmax(0, 220px); }

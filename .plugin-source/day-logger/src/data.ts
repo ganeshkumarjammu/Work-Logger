@@ -6,9 +6,9 @@ import { isObj, type DailySettings } from "../../shared/daily";
 export const KINDS = ["activity", "note"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export const KIND_INFO: Record<Kind, { label: string; plural: string; mark: string; ask: string; example: string }> = {
-  activity: { label: "Activity", plural: "Activities", mark: "", ask: "What did you do?", example: "e.g. Called the bank" },
-  note: { label: "Note", plural: "Notes", mark: "📝", ask: "What do you want to remember?", example: "e.g. The court is free after 5 #idea" },
+export const KIND_INFO: Record<Kind, { label: string; plural: string; mark: string; ask: string }> = {
+  activity: { label: "Activity", plural: "Activities", mark: "", ask: "What did you do?" },
+  note: { label: "Note", plural: "Notes", mark: "📝", ask: "What do you want to remember?" },
 };
 
 export const SAVE_TO = ["both", "task", "daily"] as const;
