@@ -7,12 +7,12 @@ import { minuteChoices } from "./focus-modals";
 import { cleanFieldText, type Undo } from "./model";
 import { formatEst } from "./parse";
 import {
-  FOREVER, activePractices, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, practiceName, replacePlan, tally, yearLines, type Practice, type PracticeBook,
+  FOREVER, activePractices, discipline, doneFor, ended, focusedMinutes, isDue, isRitual, lastDue, nextDue, practiceName, quotaOf, replacePlan, tally, yearLines, type Practice, type PracticeBook,
 } from "./practice-log";
 import { choices } from "../../shared/time-field";
 import { usualGoal } from "./routine-file";
 import { RoutineTimesModal } from "./routine-times";
-import { LAST_DAY, WEEKDAYS, describeSchedule, formatSchedule, type Schedule } from "./schedule";
+import { LAST_DAY, MOST, WEEKDAYS, describeSchedule, formatSchedule, type Schedule } from "./schedule";
 import { RitualNoteModal } from "./ritual-note";
 import type YuktiPlugin from "./main";
 import { openEntries } from "./move-menu";
@@ -29,10 +29,17 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   const today = todayIso();
   const active = activePractices(store.book, today);
   // Weekly and monthly ones show from their day until done, and stay for the rest of that day.
-  const shown = active.filter((p) => p.schedule.kind === "daily" || isDue(store.book, p, today) || tally(store.book, p, today).today !== null || host.plugin.focus.run?.practice === p.name);
-  const did = shown.filter((p) => tally(store.book, p, today).today !== null).length;
-  const sec = foldSection(page, host, { key: "rituals", title: "Routines", tone: "done", count: shown.length > 0 ? `${did} of ${shown.length} done` : "" });
-  if (active.length === 0) sec.createEl("p", { cls: "th-empty", text: "Nothing here yet. Add one routine, daily, weekly or monthly, or one skill to practise for 30 days." });
+  // Those without a day of their own can be ticked on any day, until the week or month has enough.
+  const free = (p: Practice): boolean => {
+    const q = quotaOf(store.book, p, today);
+    return p.schedule.kind === "any" || (q !== null && q.days.length < q.target);
+  };
+  const shown = active.filter((p) => p.schedule.kind === "daily" || free(p) || isDue(store.book, p, today) || tally(store.book, p, today).today !== null || host.plugin.focus.run?.practice === p.name);
+  // One you may do today, but don't have to, doesn't count as left.
+  const asked = shown.filter((p) => !free(p) || isDue(store.book, p, today) || tally(store.book, p, today).today !== null);
+  const did = asked.filter((p) => tally(store.book, p, today).today !== null).length;
+  const sec = foldSection(page, host, { key: "rituals", title: "Routines", tone: "done", count: asked.length > 0 ? `${did} of ${asked.length} done` : "" });
+  if (active.length === 0) sec.createEl("p", { cls: "th-empty", text: "Nothing here yet. Add one routine, on set days or on any days, or one skill to practise for 30 days." });
   else {
     const resting = active.filter((p) => !shown.includes(p));
     const ul = sec.createEl("ul", { cls: "th-rows" });
@@ -81,10 +88,10 @@ export function openRoutineEdit(plugin: YuktiPlugin, p: Practice): void {
 
 /** A turn's day: "Sunday" for weekly ones, "1 Jan" for monthly ones. */
 const turnName = (p: Practice, day: string, today: string): string =>
-  p.schedule.kind === "week" ? (WEEKDAYS[new Date(`${day}T00:00:00`).getDay()] ?? day) : shortDate(day, today.slice(0, 4));
+  p.schedule.kind === "week" || (p.schedule.kind === "times" && p.schedule.per === "week") ? (WEEKDAYS[new Date(`${day}T00:00:00`).getDay()] ?? day) : shortDate(day, today.slice(0, 4));
 
 /** Squares shown: a week of days, or enough turns to see a habit. */
-const STRIP: Record<Schedule["kind"], number> = { daily: 7, week: 8, month: 12 };
+const STRIP: Record<Schedule["kind"], number> = { daily: 7, week: 8, month: 12, times: 0, any: 0 };
 
 function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string): void {
   const store = host.plugin.practice;
@@ -126,13 +133,15 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
 
   const due = lastDue(p, today);
   const often = p.schedule.kind === "daily" ? "a day" : describeSchedule(p.schedule);
-  const goal = `Goal ${formatEst(p.minutes)} ${often}`;
+  const goal = `Goal ${formatEst(p.minutes)}${p.schedule.kind === "times" ? "," : ""} ${often}`;
   const week = new Set(store.book.sessions.filter((s) => s.name === p.name && s.date > addDays(today, -7) && s.date <= today).map((s) => s.date)).size;
-  const [short, count] = !isRitual(p)
+  const q = quotaOf(store.book, p, today);
+  const span = p.schedule.kind === "times" ? p.schedule.per : "";
+  const [short, count] = q ? [`${q.days.length}/${q.target}`, `${q.days.length} of ${q.target} this ${span}`] : !isRitual(p) && p.schedule.kind !== "any"
     ? [`${t.days}/${p.goal}`, `${t.days} of ${p.goal} ${p.schedule.kind === "daily" ? "days" : "times"}`]
     : p.schedule.kind === "daily" ? [`${week}/7`, `${week} of the last 7 days`] : [`${t.days}×`, `Done ${t.days} ${t.days === 1 ? "time" : "times"}`];
   // Said as the next small step, never as a telling-off: that's what brings you back.
-  const late = t.today ? "" : due !== null && due < today ? `Due since ${turnName(p, due, today)}. Late still counts` : t.missedYesterday ? "Never miss twice: 5 minutes counts" : "";
+  const late = t.today ? "" : q ? (isDue(store.book, p, today) ? `Today keeps this ${span} whole` : "") : due !== null && due < today ? `Due since ${turnName(p, due, today)}. Late still counts` : t.missedYesterday ? "Never miss twice: 5 minutes counts" : "";
   if (late) fact(facts, "alert-triangle", "", late, "th-late");
   fact(facts, "check", short, count);
   fact(facts, "clock", formatEst(p.minutes), goal);
@@ -154,7 +163,15 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
     for (const d of strip) dots.createSpan({ cls: `th-day${did.has(d) ? " is-on" : ""}${d === due ? " is-today" : ""}` });
     box.createSpan({ text: words });
   }
-  meta.createSpan({ text: `${formatEst(p.minutes)} ${often}` });
+  if (strip.length === 0) {
+    const box = meta.createSpan({ cls: "th-strip", attr: total > 0 ? { title: `${formatEst(total)} in total` } : {} });
+    if (q && q.target <= 12) {
+      const dots = box.createSpan({ cls: "th-days", attr: { "aria-hidden": "true" } });
+      for (let i = 0; i < q.target; i++) dots.createSpan({ cls: `th-day${i < q.days.length ? " is-on" : ""}` });
+    }
+    box.createSpan({ text: count });
+  }
+  meta.createSpan({ text: `${formatEst(p.minutes)}${span ? "," : ""} ${often}` });
   if (!isRitual(p)) meta.createSpan({ text: left === 1 ? "Last day" : `${left} days left` });
 
   // Picking a time means "I did this much today", so before that it asks instead of showing a number.
@@ -210,7 +227,7 @@ export class PracticeModal extends Modal {
       minutes = m;
     });
     const often = wrap("How often?").createEl("select");
-    for (const [value, text] of [["daily", "Every day"], ["week", "On some days of the week"], ["month", "Once a month"]] as const) often.createEl("option", { value, text });
+    for (const [value, text] of [["daily", "Every day"], ["week", "On chosen days of the week"], ["month", "On one day of the month"], ["times", "A number of times, on any days"], ["any", "No particular day, just count it"]] as const) often.createEl("option", { value, text });
     const weekField = box.createEl("fieldset", { cls: "th-weekdays th-hidden", attr: { "aria-describedby": "th-prac-err" } });
     weekField.createEl("legend", { text: "Which days? Pick one or more" });
     // Monday first.
@@ -225,19 +242,45 @@ export class PracticeModal extends Modal {
     const monthDay = monthField.createEl("select");
     for (let d = 1; d < LAST_DAY; d++) monthDay.createEl("option", { value: String(d), text: `Day ${d}` });
     monthDay.createEl("option", { value: String(LAST_DAY), text: "Last day" });
-    often.addEventListener("change", () => {
+    const anyField = box.createDiv({ cls: "th-quick-pair th-hidden" });
+    const pick = (label: string): HTMLSelectElement => {
+      const l = anyField.createEl("label", { cls: "th-quick-field" });
+      l.createSpan({ text: label });
+      return l.createEl("select");
+    };
+    const howMany = pick("How many times?");
+    const per = pick("In a");
+    for (const x of ["week", "month"] as const) per.createEl("option", { value: x, text: x === "week" ? "Week" : "Month" });
+    const span = (): "week" | "month" => (per.value === "month" ? "month" : "week");
+    const fillTimes = (n: number): void => {
+      howMany.empty();
+      for (let i = 1; i <= MOST[span()]; i++) howMany.createEl("option", { value: String(i), text: String(i) });
+      howMany.value = String(Math.min(n, MOST[span()]));
+    };
+    fillTimes(2);
+    per.addEventListener("change", () => fillTimes(Number(howMany.value)));
+    const hint = box.createEl("p", { cls: "th-hint th-hidden", attr: { "aria-live": "polite" } });
+    const showFields = (): void => {
       weekField.toggleClass("th-hidden", often.value !== "week");
       monthField.toggleClass("th-hidden", often.value !== "month");
-    });
+      anyField.toggleClass("th-hidden", often.value !== "times");
+      hint.toggleClass("th-hidden", often.value !== "times" && often.value !== "any");
+      hint.setText(often.value === "any" ? "Tick it whenever you do it. No day is ever missed." : `Tick it on any day. Only a ${span()} that ends short counts as missed.`);
+    };
+    for (const el of [often, per]) el.addEventListener("change", showFields);
     if (old) {
       often.value = old.schedule.kind;
       if (old.schedule.kind === "week") for (const b of boxes) b.box.checked = old.schedule.days.includes(b.n);
       if (old.schedule.kind === "month") monthDay.value = String(old.schedule.day);
-      weekField.toggleClass("th-hidden", often.value !== "week");
-      monthField.toggleClass("th-hidden", often.value !== "month");
+      if (old.schedule.kind === "times") {
+        per.value = old.schedule.per;
+        fillTimes(old.schedule.times);
+      }
+      showFields();
     }
     const readSchedule = (): Schedule =>
-      often.value === "week" ? { kind: "week", days: boxes.filter((b) => b.box.checked).map((b) => b.n) } : often.value === "month" ? { kind: "month", day: Number(monthDay.value) } : { kind: "daily" };
+      often.value === "week" ? { kind: "week", days: boxes.filter((b) => b.box.checked).map((b) => b.n) } : often.value === "month" ? { kind: "month", day: Number(monthDay.value) }
+        : often.value === "times" ? { kind: "times", times: Number(howMany.value), per: span() } : often.value === "any" ? { kind: "any" } : { kind: "daily" };
     // Changed days count from today, unless the old ones were never right.
     const scopeAt = box.createDiv({ cls: "vk-form th-hidden" });
     let always = false;
@@ -246,7 +289,7 @@ export class PracticeModal extends Modal {
     } });
     const running = old !== null && old.to >= this.today && old.from < this.today;
     const showScope = (): void => void scopeAt.toggleClass("th-hidden", !(running && old !== null && formatSchedule(readSchedule()) !== formatSchedule(old.schedule)));
-    for (const el of [often, monthDay, ...boxes.map((b) => b.box)]) el.addEventListener("change", showScope);
+    for (const el of [often, monthDay, howMany, per, ...boxes.map((b) => b.box)]) el.addEventListener("change", showScope);
 
     const days = wrap("For how long?").createEl("select");
     days.createEl("option", { value: "0", text: "No end (a routine)" });

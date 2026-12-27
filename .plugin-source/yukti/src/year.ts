@@ -89,7 +89,7 @@ function renderLine(body: HTMLElement, plugin: YuktiPlugin, l: YearLine, state: 
   const words = more.createDiv({ cls: "th-row-meta" });
   const waiting = [...l.marks.values()].filter((m) => m === "open").length;
   for (const w of [
-    l.schedule ? `Due ${l.schedule.kind === "daily" ? "every day" : describeSchedule(l.schedule).replace(/^a day$/, "every day")}` : "Its line was removed, so missed days can't be counted",
+    l.schedule?.kind === "any" ? "On no particular day, so it's only counted" : l.schedule ? `Due ${l.schedule.kind === "daily" ? "every day" : describeSchedule(l.schedule).replace(/^a day$/, "every day")}` : "Its line was removed, so missed days can't be counted",
     known ? `${l.done} of ${l.done + l.missed} kept` : "", known ? `Longest run ${l.best}` : "", l.minutes > 0 ? `${formatEst(l.minutes)} in all` : "", waiting > 0 ? "The latest one can still be done" : "",
   ]) if (w) words.createSpan({ text: w });
   if (known) renderMonths(more, l, state.year, today);
@@ -110,15 +110,16 @@ function renderMonths(parent: HTMLElement, l: YearLine, year: number, today: str
     if (days.length === 0) continue;
     const date = new Date(year, m, 1);
     const kept = days.filter(([, x]) => x === "done").length;
-    const lost = days.filter(([, x]) => x === "missed").map(([d]) => Number(d.slice(8)));
+    const lost = days.filter(([, x]) => x === "missed").flatMap(([d]) => (l.loose.has(d) ? [] : [Number(d.slice(8))]));
+    const short = days.filter(([, x]) => x === "missed").length;
     grid.createSpan({ cls: "th-year-month", text: monthShort.format(date), attr: { "aria-hidden": "true" } });
-    const strip = grid.createDiv({ cls: "th-year-days", attr: { role: "img", "aria-label": `${monthLong.format(date)}: ${kept} done${lost.length > 0 ? `, missed on ${lost.join(", ")}` : ""}` } });
+    const strip = grid.createDiv({ cls: "th-year-days", attr: { role: "img", "aria-label": `${monthLong.format(date)}: ${kept} done${lost.length > 0 ? `, missed on ${lost.join(", ")}` : short > 0 ? `, ${short} missed` : ""}` } });
     const size = new Date(year, m + 1, 0).getDate();
     for (let d = 1; d <= size; d++) {
       const mark = l.marks.get(`${key}-${String(d).padStart(2, "0")}`);
-      strip.createSpan({ cls: mark ? `is-${mark}` : "", attr: mark ? { title: `${d} ${monthShort.format(date)}: ${MARK_WORD[mark]}` } : {} });
+      strip.createSpan({ cls: mark ? `is-${mark}` : "", attr: mark ? { title: `${d} ${monthShort.format(date)}: ${mark === "missed" && l.loose.has(`${key}-${String(d).padStart(2, "0")}`) ? "one time short" : MARK_WORD[mark]}` } : {} });
     }
-    grid.createSpan({ cls: "th-year-count", text: `${kept}/${kept + lost.length}`, attr: { "aria-hidden": "true" } });
+    grid.createSpan({ cls: "th-year-count", text: `${kept}/${kept + short}`, attr: { "aria-hidden": "true" } });
   }
 }
 

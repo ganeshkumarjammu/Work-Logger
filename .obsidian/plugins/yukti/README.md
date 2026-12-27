@@ -26,6 +26,13 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.1.0
+
+- **Routines without a fixed day.** Under *How often?* there are two new choices, for things like a game you play when you can:
+  - *A number of times, on any days*: say `2 times a week` or `3 times a month`. The row shows `1 of 3 this month`. Only a week or month that ends short counts as missed. The part-week or part-month you start in never does.
+  - *No particular day, just count it*: tick it whenever you do it. Nothing is ever missed.
+- In a routine's note the plan reads `twice a week`, `3 times a month` or `any day`, and can be changed there by hand.
+
 ## What's new in 2.0.0
 
 - **New name: Yukti** (Sanskrit: skilful reasoning, the right way to do a thing). It was called Task Hub until 1.31, but another Obsidian plugin already has that name. Below, *Yukti* is used for the older versions too.

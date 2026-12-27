@@ -8,7 +8,7 @@ import {
 } from "../src/insight";
 import { addMonths, byDay, checkDay, comingUp, datesPatch, dayWords, monthDays, ritualsOn } from "../src/agenda";
 import { cleanListName, type Project, type Task } from "../src/model";
-import { activePractices, discipline, isDue, lastDue, turns, ended, focusByDay, focusedMinutes, tally, editPlans, missedDays, oldRecords, percentOf, replacePlan, routineSummary, withoutOldRecords, runNow, yearLines, type Practice } from "../src/practice-log";
+import { activePractices, discipline, isDue, lastDue, turns, ended, focusByDay, focusedMinutes, tally, editPlans, missedDays, oldRecords, percentOf, quotaOf, replacePlan, routineSummary, withoutOldRecords, runNow, yearLines, type Practice } from "../src/practice-log";
 import { bookOf, entriesOf, fileNameOf, formatPlan, holdsOldRecords, parseRoutine, timedOf, withOldRecords, withPlans } from "../src/routine-file";
 import { appendFocus, belongs, cleanName, withoutRoutines, diary, formatFocus, isWritten, nameOf, parseFocusLog, replaceFocus, shortDate, stampMs, whatOf, type FocusSession } from "../src/diary";
 import { describeSchedule, fallsOn, formatSchedule, parseSchedule, type Schedule } from "../src/schedule";
@@ -684,4 +684,67 @@ test("ritual notes: a heading a day, newest first, and one link in the daily not
   assert.equal(linkRitualLine(day, "Breath", "[[x]]"), day);
   assert.ok(tickRitual(linked, "## Log", "07:00", "Breathing", 45).includes("- 06:30 ✓ Breathing _45 min_ (routine) · [[Breathing#2026-12-26|note]]"));
   assert.equal(tickRitual(linked, "## Log", "07:00", "Breathing", 0).includes("Breathing"), false);
+});
+
+test("a number of times on any days: only a week or month that ends short is missed", () => {
+  const p: Practice = { name: "Volleyball", minutes: 45, from: "2026-12-07", to: "9999-12-31", goal: 7, schedule: { kind: "times", times: 2, per: "week" }, why: "fun" };
+  const book = (x: Practice, ...days: string[]) => ({ practices: [x], sessions: days.map((date) => ({ date, name: x.name, minutes: 45 })) });
+  for (const [text, want] of [["once a week", 1], ["twice a week", 2], ["3 times a month", 3]] as const) {
+    const s = parseSchedule(text);
+    assert.equal(s?.kind === "times" && s.times, want);
+    assert.equal(formatSchedule(s as Schedule), text);
+  }
+  for (const bad of ["0 times a week", "8 times a week", "29 times a month", "2 times a year"]) assert.equal(parseSchedule(bad), null, bad);
+  // Weeks of 7 Dec: both done. 14 Dec: one. 21 Dec: now, one done on Wednesday.
+  const b = book(p, "2026-12-08", "2026-12-13", "2026-12-20", "2026-12-23");
+  assert.deepEqual([quotaOf(b, p, "2026-12-26")?.days.length, quotaOf(b, p, "2026-12-26")?.target], [1, 2]);
+  assert.equal(isDue(b, p, "2026-12-26"), false);
+  assert.equal(isDue(b, p, "2026-12-27"), true);
+  assert.equal(isDue(book(p, "2026-12-26"), p, "2026-12-26"), false);
+  const y = yearLines(b, 2026, "2026-12-26")[0];
+  assert.deepEqual([y?.done, y?.missed, y?.percent], [4, 1, 80]);
+  assert.deepEqual(missedDays(b, p.name, "2026-12-26"), []);
+  assert.deepEqual(discipline(b, [], "2026-12-20", 14), { kept: 3, promised: 4, percent: 75 });
+  assert.equal(runNow(b, p, "2026-12-26"), 1);
+  assert.equal(routineSummary(b, p.name, "2026-12-26").some((l) => l.includes("2026-12:** 4 done · 1 missed ·")), true);
+  // A second session on one day isn't a second time, and more than asked is no harm.
+  assert.equal(quotaOf(book(p, "2026-12-21", "2026-12-21"), p, "2026-12-26")?.days.length, 1);
+  assert.equal(yearLines(book(p, "2026-12-07", "2026-12-08", "2026-12-09"), 2026, "2026-12-13")[0]?.done, 2);
+});
+
+test("the part-month it starts in is never missed, and any months and years join up", () => {
+  const p: Practice = { name: "Volleyball", minutes: 45, from: "2026-12-27", to: "9999-12-31", goal: 2, schedule: { kind: "times", times: 3, per: "month" }, why: "fun" };
+  const b = { practices: [p], sessions: [{ date: "2027-01-31", name: p.name, minutes: 45 }] };
+  assert.equal(yearLines(b, 2026, "2027-03-01")[0]?.missed, 0);
+  const y = yearLines(b, 2027, "2027-03-01")[0];
+  assert.deepEqual([y?.done, y?.missed], [1, 5]);
+  assert.equal([...(y?.marks ?? [])].every(([d]) => d >= "2027-01-01" && d <= "2027-02-28"), true);
+  assert.deepEqual(ritualsOn(b, "2027-03-05", "2027-03-01"), []);
+  assert.equal(quotaOf(b, p, "2026-12-30")?.target, 3);
+  assert.equal(quotaOf(b, { ...p, from: "2026-12-30" }, "2026-12-30")?.target, 2);
+});
+
+test("a part-week never asks for today", () => {
+  const p: Practice = { name: "Swim", minutes: 15, from: "2026-12-27", to: "9999-12-31", goal: 7, schedule: { kind: "times", times: 2, per: "week" }, why: "fun" };
+  assert.equal(isDue({ practices: [p], sessions: [] }, p, "2026-12-27"), false);
+  assert.equal(isDue({ practices: [p], sessions: [] }, p, "2027-01-02"), true);
+  assert.equal(isDue({ practices: [p], sessions: [] }, p, "2027-01-01"), false);
+});
+
+test("no particular day: counted, never due, never missed", () => {
+  const p: Practice = { name: "Volleyball", minutes: 45, from: "2026-12-01", to: "9999-12-31", goal: 1, schedule: { kind: "any" }, why: "fun" };
+  const none = { practices: [p], sessions: [] };
+  const b = { practices: [p], sessions: [{ date: "2026-12-20", name: p.name, minutes: 45 }] };
+  assert.deepEqual(parseSchedule("any day"), { kind: "any" });
+  assert.equal(formatSchedule(p.schedule), "any day");
+  assert.equal(isDue(none, p, "2026-12-26"), false);
+  assert.equal(discipline(b, [], "2026-12-25", 14).percent, null);
+  assert.equal(yearLines(none, 2026, "2026-12-26").length, 1);
+  assert.deepEqual([yearLines(b, 2026, "2026-12-26")[0]?.days, yearLines(b, 2026, "2026-12-26")[0]?.missed], [1, 0]);
+  assert.equal(runNow(b, p, "2026-12-26"), 0);
+  assert.equal(routineSummary(b, p.name, "2026-12-26")[0], "- **Days:** 1 done since 2026-12-01");
+  for (const schedule of [p.schedule, { kind: "times", times: 3, per: "month" } as const]) {
+    const text = `---\ntype: routine\n---\n# Volleyball\n${formatPlan({ ...p, schedule })}\n`;
+    assert.deepEqual(parseRoutine(text, "Volleyball")?.plans[0]?.schedule, schedule);
+  }
 });

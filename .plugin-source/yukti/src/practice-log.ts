@@ -1,8 +1,8 @@
-import { addDays, type DayEntry } from "./insight";
+import { addDays, daysBetween, type DayEntry } from "./insight";
 import { cleanListName } from "./model";
 import type { FocusSession } from "./diary";
 import { formatEst } from "./parse";
-import { fallsOn, formatSchedule, nearest, parseSchedule, type Schedule } from "./schedule";
+import { fallsOn, formatSchedule, nearest, parseSchedule, periodOf, type Schedule, type Times } from "./schedule";
 
 /** Practices repeat, so they're counted, not finished. Pure logic; each routine's own note is the only store. */
 export interface Practice {
@@ -92,28 +92,83 @@ export function withoutOldRecords(text: string): string {
 
 export const activePractices = (b: PracticeBook, today: string): Practice[] => b.practices.filter((p) => p.from <= today && p.to >= today);
 
-/** The latest day it was due, on or before `day`. Null before its first turn. */
+/** "2 times a week": how this week or month is going. */
+export interface Quota {
+  start: string;
+  end: string;
+  /** Different days it was done in it, oldest first. */
+  days: string[];
+  target: number;
+  /** Started or ended partway, so what's short isn't missed. */
+  part: boolean;
+}
+
+export const quotaOf = (b: PracticeBook, p: Practice, day: string): Quota | null => (p.schedule.kind === "times" ? quota(b, p, p.schedule, day) : null);
+
+function quota(b: PracticeBook, p: Practice, s: Times, day: string): Quota {
+  const whole = periodOf(s.per, day);
+  const start = whole.start < p.from ? p.from : whole.start;
+  const end = whole.end > p.to ? p.to : whole.end;
+  const days = [...new Set(b.sessions.filter((x) => x.name === p.name && x.date >= start && x.date <= end).map((x) => x.date))].sort();
+  return { start, end, days, target: Math.max(1, Math.min(s.times, daysBetween(start, end) + 1)), part: start !== whole.start || end !== whole.end };
+}
+
+/** Each time that was asked for: on the day it was done, or missing at the end of a week or month that's over. */
+function quotaMarks(b: PracticeBook, p: Practice, s: Times, first: string, today: string): Map<string, DayMark> {
+  const marks = new Map<string, DayMark>();
+  const last = p.to < today ? p.to : today;
+  for (let day = p.from > first ? p.from : first; day <= last; ) {
+    const q = quota(b, p, s, day);
+    for (const d of q.days.slice(0, q.target)) marks.set(d, "done");
+    if (q.end < today && !q.part) {
+      let short = q.target - q.days.length;
+      for (let d = q.end; short > 0 && d >= q.start; d = addDays(d, -1)) {
+        if (q.days.includes(d)) continue;
+        marks.set(d, "missed");
+        short -= 1;
+      }
+    }
+    day = addDays(q.end, 1);
+  }
+  return marks;
+}
+
+/** The latest day it was due, on or before `day`. Null before its first turn, and always for "any day". */
 export function lastDue(p: Practice, day: string): string | null {
+  if (p.schedule.kind === "any" || day < p.from) return null;
+  if (p.schedule.kind === "times") {
+    const { start } = periodOf(p.schedule.per, day);
+    return start < p.from ? p.from : start;
+  }
   const due = nearest(p.schedule, day, -1);
   return due >= p.from ? due : null;
 }
 
-export const nextDue = (p: Practice, after: string): string => nearest(p.schedule, addDays(after, 1), 1);
+export const nextDue = (p: Practice, after: string): string =>
+  p.schedule.kind === "any" ? addDays(after, 1) : p.schedule.kind === "times" ? addDays(periodOf(p.schedule.per, after).end, 1) : nearest(p.schedule, addDays(after, 1), 1);
 
 /** Done any day from its due day until its next turn: late still counts. */
 export function doneFor(b: PracticeBook, p: Practice, due: string): boolean {
+  const q = quotaOf(b, p, due);
+  if (q) return q.days.length >= q.target;
   const next = nextDue(p, due);
   return b.sessions.some((s) => s.name === p.name && s.date >= due && s.date < next);
 }
 
-/** Is there something to do for it today? Once done, it rests until its next turn. */
+/**
+ * Is there something to do for it today? Once done, it rests until its next turn.
+ * "2 times a week" asks for today only when waiting another day would be too late.
+ */
 export function isDue(b: PracticeBook, p: Practice, today: string): boolean {
+  const q = quotaOf(b, p, today);
+  if (q) return !q.part && !q.days.includes(today) && q.target - q.days.length > daysBetween(today, q.end);
   const due = lastDue(p, today);
   return due !== null && !doneFor(b, p, due);
 }
 
 /** How many turns it has from its first day to its last. */
 export function turns(s: Schedule, from: string, to: string): number {
+  if (s.kind === "times") return Math.round((s.times * (daysBetween(from, to) + 1)) / (s.per === "week" ? 7 : 30.44));
   let n = 0;
   for (let d = from; d <= to; d = addDays(d, 1)) if (fallsOn(s, d)) n += 1;
   return n;
@@ -159,9 +214,18 @@ export function discipline(b: PracticeBook, plans: readonly DayEntry[], end: str
     kept += e.done;
     promised += e.done + e.slipped.length;
   }
+  for (const p of b.practices) {
+    if (p.schedule.kind !== "times") continue;
+    for (const [d, m] of quotaMarks(b, p, p.schedule, from, addDays(end, 1))) {
+      if (d < from || d > end) continue;
+      promised += 1;
+      if (m === "done") kept += 1;
+    }
+  }
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i);
     for (const p of activePractices(b, day)) {
+      if (p.schedule.kind === "times") continue;
       const due = lastDue(p, day);
       if (due === null) continue;
       const done = doneFor(b, p, due);
@@ -234,11 +298,11 @@ export interface RoutineEntry {
   got: string;
 }
 
-/** Days it was due and not done, newest first. Today isn't over yet. */
+/** Days it was due and not done, newest first. Today isn't over yet. "2 times a week" misses a time, not a day. */
 export function missedDays(b: PracticeBook, name: string, today: string): string[] {
   const book: PracticeBook = { practices: b.practices.filter((p) => p.name === name), sessions: b.sessions.filter((s) => s.name === name) };
-  const marks = linesBetween(book, "0000-01-01", "9999-12-31", today)[0]?.marks ?? new Map<string, DayMark>();
-  return [...marks].filter(([, m]) => m === "missed").map(([d]) => d).sort().reverse();
+  const line = linesBetween(book, "0000-01-01", "9999-12-31", today)[0];
+  return [...(line?.marks ?? [])].filter(([d, m]) => m === "missed" && !line?.loose.has(d)).map(([d]) => d).sort().reverse();
 }
 
 export type DayMark = "done" | "missed" | "open";
@@ -248,6 +312,8 @@ export interface YearLine {
   schedule: Schedule | null;
   /** Each due day of the year so far. "open" can still be done, so it's neither kept nor missed. */
   marks: ReadonlyMap<string, DayMark>;
+  /** Marks of "2 times a week": a missed one there stands for a time, not for that day. */
+  loose: ReadonlySet<string>;
   done: number;
   missed: number;
   /** Done out of done and missed. Null until something was due. */
@@ -274,7 +340,17 @@ function linesBetween(b: PracticeBook, first: string, end: string, today: string
     const dates = new Set(mine.map((s) => s.date));
     const inYear = mine.filter((s) => s.date >= first && s.date <= end);
     const marks = new Map<string, DayMark>();
+    const loose = new Set<string>();
     for (const p of runs) {
+      if (p.schedule.kind === "any") continue;
+      if (p.schedule.kind === "times") {
+        for (const [d, m] of quotaMarks(b, p, p.schedule, first, today)) {
+          if (d < first || d > end || marks.get(d) === "done") continue;
+          marks.set(d, m);
+          loose.add(d);
+        }
+        continue;
+      }
       const to = p.to < last ? p.to : last;
       for (let d = p.from > first ? p.from : first; d <= to; d = addDays(d, 1)) {
         if (!fallsOn(p.schedule, d)) continue;
@@ -286,7 +362,9 @@ function linesBetween(b: PracticeBook, first: string, end: string, today: string
         if (marks.get(d) !== "done") marks.set(d, mark);
       }
     }
-    if (marks.size === 0 && inYear.length === 0) continue;
+    // One without days of its own has nothing marked yet, but it's there.
+    const flexible = runs.some((p) => (p.schedule.kind === "any" || p.schedule.kind === "times") && p.from <= last && p.to >= first && p.to >= p.from);
+    if (marks.size === 0 && inYear.length === 0 && !flexible) continue;
     const inOrder = [...marks.entries()].sort(([a], [z]) => a.localeCompare(z)).map(([, m]) => m);
     const done = inOrder.filter((m) => m === "done").length;
     const missed = inOrder.filter((m) => m === "missed").length;
@@ -297,7 +375,7 @@ function linesBetween(b: PracticeBook, first: string, end: string, today: string
       run = m === "done" ? run + 1 : 0;
       best = Math.max(best, run);
     }
-    out.push({ name, schedule: runs[runs.length - 1]?.schedule ?? null, marks, done, missed, percent: percentOf(done, missed), best, days: new Set(inYear.map((s) => s.date)).size, minutes: inYear.reduce((n, s) => n + s.minutes, 0) });
+    out.push({ name, schedule: runs[runs.length - 1]?.schedule ?? null, marks, loose, done, missed, percent: percentOf(done, missed), best, days: new Set(inYear.map((s) => s.date)).size, minutes: inYear.reduce((n, s) => n + s.minutes, 0) });
   }
   return out;
 }
@@ -321,11 +399,12 @@ export function routineSummary(b: PracticeBook, name: string, today: string): st
   /** One month, or a whole year once it's over. */
   const part = (key: string): string => {
     const marks = [...all.marks].filter(([d]) => d.startsWith(key)).sort(([a], [z]) => a.localeCompare(z));
-    const missed = marks.filter(([, m]) => m === "missed").map(([d]) => Number(d.slice(8)));
+    const missed = marks.filter(([, m]) => m === "missed").map(([d]) => (all.loose.has(d) ? "" : String(Number(d.slice(8)))));
+    const named = missed.filter((d) => d !== "");
     const mine = book.sessions.filter((s) => s.date.startsWith(key));
     const minutes = mine.reduce((n, s) => n + s.minutes, 0);
     const done = marks.length > 0 ? marks.filter(([, m]) => m === "done").length : new Set(mine.map((s) => s.date)).size;
-    return `- **${key}:** ${join(`${done} done`, missed.length === 0 ? "" : `${missed.length} missed${key.length === 7 ? ` (${missed.join(", ")})` : ""}`, minutes > 0 ? formatEst(minutes) : "")}`;
+    return `- **${key}:** ${join(`${done} done`, missed.length === 0 ? "" : `${missed.length} missed${key.length === 7 && named.length > 0 ? ` (${named.join(", ")})` : ""}`, minutes > 0 ? formatEst(minutes) : "")}`;
   };
   const year = today.slice(0, 4);
   const keys = new Set([...all.marks.keys(), ...dates].map((d) => (d.startsWith(year) ? d.slice(0, 7) : d.slice(0, 4))));
@@ -344,6 +423,16 @@ export function routineSummary(b: PracticeBook, name: string, today: string): st
 /** Turns kept in a row up to now. Today still open doesn't break it. */
 export function runNow(b: PracticeBook, p: Practice, today: string): number {
   let n = 0;
+  if (p.schedule.kind === "times") {
+    // Week by week or month by month, back to the first that ended short.
+    for (let day = today < p.to ? today : p.to; day >= p.from; ) {
+      const q = quota(b, p, p.schedule, day);
+      if (q.end < today && !q.part && q.days.length < q.target) break;
+      n += Math.min(q.days.length, q.target);
+      day = addDays(q.start, -1);
+    }
+    return n;
+  }
   for (let d = lastDue(p, today); d !== null; d = lastDue(p, addDays(d, -1))) {
     if (doneFor(b, p, d)) n += 1;
     else if (nextDue(p, d) <= today) break;
