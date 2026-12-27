@@ -374,9 +374,12 @@ export class StartModal extends FormModal {
     });
     const more = form.createEl("details", { cls: "vk-more vk-box" });
     more.open = this.deps.target !== null;
-    more.createEl("summary", { text: "More: task, notes" });
+    // Closed, it still says where the time will be written.
+    const says = more.createEl("summary").createSpan({ attr: { "aria-live": "polite" } });
+    const say = (): void => says.setText(`Saves in: ${this.where.inWords}${this.where.value.target ? "" : " · add a task or notes"}`);
     const body = more.createDiv({ cls: "vk-more-body" });
-    this.where = new WhereField(body, this.deps);
+    this.where = new WhereField(body, this.deps, say);
+    say();
     this.details = textBox(body, { label: "Notes", name: "details", placeholder: "Optional", lines: 2 });
     window.setTimeout(() => this.title.input.focus(), 0);
   }

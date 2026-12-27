@@ -18,6 +18,10 @@ Works fully offline. No network calls, no accounts, no analytics, no code loaded
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
 
+## What's new in 2.9.2
+
+- **Start the timer says where it saves,** before you press Start: *daily note*, or the task you chose and its note.
+
 ## What's new in 2.9.1
 
 - **A much smaller Log window.** The title row is gone and one slim box is left to type in. The three choices sit beside the ✕, and *Save* sits beside the time.
