@@ -14,6 +14,7 @@ import { usualGoal } from "./routine-file";
 import { RoutineTimesModal } from "./routine-times";
 import { LAST_DAY, MOST, WEEKDAYS, describeSchedule, formatSchedule, type Schedule } from "./schedule";
 import { RitualNoteModal } from "./ritual-note";
+import { FIX, type Kind } from "./skill";
 import type YuktiPlugin from "./main";
 import { openEntries } from "./move-menu";
 import { timeSelect } from "./time-select";
@@ -58,10 +59,10 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   const daily = active.filter((p) => p.schedule.kind === "daily").length;
   if (daily > 2) sec.createEl("p", { cls: "th-hint", text: `${daily} a day is a lot. One or two get done; five get dropped.` });
   const foot = sec.createDiv({ cls: "th-foot" });
-  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new PracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p, _always, test) => {
-    await host.plugin.addRoutine(p, test);
+  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => void host.plugin.ritualNotes.kinds().then((kinds) => new PracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p, _always, kind) => {
+    await host.plugin.addRoutine(p, kind);
     host.refresh();
-  }).open() }, "Add a routine or practice");
+  }, null, null, kinds).open()) }, "Add a routine or practice");
   if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
   const { entries } = host.plugin.dayLog;
   const focus = host.plugin.focusDays();
@@ -152,7 +153,7 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   if (late) meta.createSpan({ cls: "th-nudge", text: late });
   const skill = store.find(p.name)?.note.skill;
   const scores = skill?.scores ?? [];
-  if (skill?.next) meta.createSpan({ cls: "th-row-why", text: `Next time: ${skill.next.words}` });
+  if (skill?.last) meta.createSpan({ cls: "th-row-why", text: `${skill.last.fix ? "Next time" : "Last time"}: ${skill.last.words}` });
   if (scores.length > 0) meta.createSpan({ text: `Score ${scores.length > 1 ? `${scores[0]?.score ?? ""} → ` : ""}${scores[scores.length - 1]?.score ?? ""}`, attr: skill?.test ? { title: skill.test } : {} });
 
   // Its last turns as they really went: filled = done, hollow = still open. The rest of the numbers are one hover away, and in Year.
@@ -189,13 +190,15 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   button(done, `prac-times-${p.name}`, { label: "Times", icon: "list", onClick: times }, `Every time of ${p.name}: edit, delete, or add a day you forgot`);
   button(side, `prac-stop-${p.name}`, { label: "More", icon: "more-horizontal", iconOnly: true, onClick: (at) => openEntries(at, [
     { title: "Edit this routine…", icon: "settings-2", run: () => openRoutineEdit(host.plugin, p) },
-    ...(skill && skill.test === "" ? [{ title: "Master this: add test and levels", icon: "trending-up", run: () => {
-      void host.act(`Test and levels added to the note of ${p.name}`, async (): Promise<Undo | null> => {
-        const back = await host.plugin.ritualNotes.master(p, "");
-        await host.plugin.ritualNotes.open(p);
-        return back;
-      });
-    } }] : []),
+    ...(skill?.kind ? [] : [{ title: "Choose its kind…", icon: "shapes", run: () => {
+      void host.plugin.ritualNotes.kinds().then((kinds) => openEntries(at, kinds.map((k) => ({ title: k.name, icon: "plus", run: () => {
+        void host.act(`Added to the note of ${p.name}: ${k.name}`, async (): Promise<Undo | null> => {
+          const back = await host.plugin.ritualNotes.setKind(p, k, "");
+          await host.plugin.ritualNotes.open(p);
+          return back;
+        });
+      } }))));
+    } }]),
     { title: "Open its note", icon: "file-text", run: () => void host.plugin.ritualNotes.open(p) },
     ...(p.to > today ? [{ title: isRitual(p) ? "End this routine" : "End this practice", icon: "archive", run: () => {
     void host.act(`Ended: ${p.name}`, async (): Promise<Undo> => {
@@ -212,7 +215,7 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
 
 /** Adds a routine, or with `old` changes everything about one. */
 export class PracticeModal extends Modal {
-  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice, always: boolean, test: string | null) => Promise<void>, private readonly old: Practice | null = null, private readonly onDelete: (() => Promise<void>) | null = null) {
+  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice, always: boolean, kind: { kind: Kind; test: string } | null) => Promise<void>, private readonly old: Practice | null = null, private readonly onDelete: (() => Promise<void>) | null = null, private readonly kinds: readonly Kind[] = []) {
     super(app);
   }
 
@@ -320,21 +323,24 @@ export class PracticeModal extends Modal {
       if (days.value === "date") until?.focus();
     });
     showUntil();
-    // Only for a skill: waking up early needs no test.
-    let master: HTMLInputElement | null = null;
+    // Each kind gets better in its own way, so it decides what's asked after each time.
+    let picked: Kind | null = null;
     let test: HTMLInputElement | null = null;
-    if (!old) {
+    if (this.kinds.length > 0) {
       box = form.createDiv({ cls: "vk-box" });
-      const l = box.createEl("label", { cls: "th-master" });
-      const tick = (master = l.createEl("input", { type: "checkbox" }));
-      l.createSpan({ text: "I want to master this, and teach it one day" });
-      test = wrap("How will I test it, with a number?").createEl("input", { type: "text", attr: { placeholder: "e.g. 10 serves: how many go in?", autocomplete: "off", "aria-describedby": "th-prac-err" } });
-      const field = test;
-      const show = (): void => void field.parentElement?.toggleClass("th-hidden", !tick.checked);
-      tick.addEventListener("change", () => {
-        show();
-        if (tick.checked) field.focus();
-      });
+      const kind = wrap("What kind is it?").createEl("select", { attr: { "data-fk": "prac-kind" } });
+      kind.createEl("option", { value: "", text: "Any other: just tick it" });
+      this.kinds.forEach((k, i) => kind.createEl("option", { value: String(i), text: k.name }));
+      const asks = box.createEl("p", { cls: "th-hint th-hidden", attr: { "aria-live": "polite" } });
+      const field = (test = wrap("My number (optional)").createEl("input", { type: "text", attr: { autocomplete: "off" } }));
+      const show = (): void => {
+        picked = kind.value === "" ? null : (this.kinds[Number(kind.value)] ?? null);
+        asks.toggleClass("th-hidden", picked === null);
+        asks.setText(picked ? `Asked after each time: ${picked.ask || FIX}` : "");
+        field.parentElement?.toggleClass("th-hidden", !picked || picked.example === null);
+        field.setAttr("placeholder", picked?.example ? `e.g. ${picked.example}` : "");
+      };
+      kind.addEventListener("change", show);
       show();
     }
     const err = form.createEl("p", { cls: "th-quick-err", attr: { id: "th-prac-err", role: "alert" } });
@@ -381,7 +387,7 @@ export class PracticeModal extends Modal {
         goal: same ? old.goal : usualGoal({ schedule, from, to }),
         schedule,
         why: reason,
-      }, always, master?.checked ? cleanFieldText(test?.value ?? "") : null)
+      }, always, picked === null ? null : { kind: picked, test: cleanFieldText(test?.value ?? "") })
         .then(() => this.close())
         .catch((e2: unknown) => {
           err.setText(`${old ? "Not saved" : "Could not start it"}: ${e2 instanceof Error ? e2.message : String(e2)}`);

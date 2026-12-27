@@ -31,6 +31,7 @@ import { YuktiView, VIEW_TYPE } from "./view";
 import { TIME_BLOCK, dueToken, formatEst, scheduledToken } from "./parse";
 import { activePractices, editPlans, focusByDay, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
 import { todayIso, type Mode } from "./ui";
+import type { Kind } from "./skill";
 import { TaskWriter } from "./writer";
 
 const DEVICE_KEY = "task-hub-device"; // The old name, so nothing saved is lost.
@@ -469,13 +470,13 @@ export default class YuktiPlugin extends Plugin {
     return [...this.focusLog.sessions.filter((s) => !s.ritual), ...this.practice.timed];
   }
 
-  /** Makes its note, with the plan in it. `test` = you want to master it; null = just do it. */
-  async addRoutine(p: Practice, test: string | null = null): Promise<void> {
+  /** Makes its note, with the plan in it. `kind` null = just tick it. */
+  async addRoutine(p: Practice, kind: { kind: Kind; test: string } | null = null): Promise<void> {
     if (activePractices(this.practice.book, todayIso()).some((x) => x.name === p.name)) throw new Error(`you already have “${p.name}”. Choose another name.`);
     const file = await this.ritualNotes.make(p);
     if (this.practice.find(p.name)?.file !== file) throw new Error(`“${file.path}” belongs to something else. Choose another name.`);
     await this.ritualNotes.plans(p.name, (all) => [...all, p]);
-    if (test !== null) await this.ritualNotes.master(p, test);
+    if (kind !== null) await this.ritualNotes.setKind(p, kind.kind, kind.test);
     this.record.routineSummaries();
     new Notice(`Its note is ready: ${file.path}`);
   }

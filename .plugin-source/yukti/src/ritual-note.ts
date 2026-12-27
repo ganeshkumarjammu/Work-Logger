@@ -5,7 +5,8 @@ import type YuktiPlugin from "./main";
 import { retitle, withDayNote } from "./note-log";
 import type { Practice } from "./practice-log";
 import { fileNameOf, withPlans } from "./routine-file";
-import { SKILL_TEMPLATE, fillSkill, skillWords, withSkill, type Skill } from "./skill";
+import { KINDS_TEMPLATE } from "./kinds";
+import { FIX, fillKind, parseKinds, skillWords, withSkill, type Kind, type Skill } from "./skill";
 import { cleanFieldText } from "./model";
 import { routineFolder } from "./routine-store";
 
@@ -26,17 +27,18 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
   return area;
 }
 
-/** The two answers that make you better: your test's number, when there is a test, and one thing to do better next time. */
-export function skillFields(box: HTMLElement, skill: Skill | null): { words: (note: string) => string; first: HTMLInputElement } {
+/** What its kind asks: its number, when it has one, and one question. */
+export function skillFields(box: HTMLElement, skill: Skill | null): { words: (note: string) => string } {
   const line = (label: string, placeholder: string): HTMLInputElement => {
     const wrap = box.createEl("label", { cls: "vk-field" });
     wrap.createSpan({ text: label });
     return wrap.createEl("input", { type: "text", attr: { placeholder, autocomplete: "off" } });
   };
   const last = skill?.scores[skill.scores.length - 1];
-  const score = skill?.test ? line(`My test: ${skill.test}`, last ? `Last time: ${last.score}` : "e.g. 6/10") : null;
-  const next = line("One thing to do better next time?", "Shown when you start again");
-  return { words: (note) => skillWords(note, cleanFieldText(score?.value ?? ""), cleanFieldText(next.value)), first: score ?? next };
+  const score = skill?.test ? line(`${skill.label}: ${skill.test}`, last ? `Last time: ${last.score}` : "A number, e.g. 6 or 6/10") : null;
+  const ask = skill?.ask ?? "";
+  const said = line(ask || FIX, "Optional. Shown when you start again");
+  return { words: (note) => skillWords(note, cleanFieldText(score?.value ?? ""), cleanFieldText(said.value), ask === "") };
 }
 
 /** One note per routine, made with the routine itself: its plan, its times and your words. The daily note only gets a link. */
@@ -75,18 +77,23 @@ export class RitualNotes {
     return file;
   }
 
-  /** Adds the test, the levels and the teaching part. Resolves to the way back, or null when it's all there already. */
-  async master(p: Practice, test: string): Promise<(() => Promise<void>) | null> {
-    const file = await this.make(p);
-    const { skillTemplate: at, taskLogHeading } = this.plugin.settings;
+  /** The kinds in your template, or the built-in ones when it has none. */
+  async kinds(): Promise<Kind[]> {
+    const { skillTemplate: at } = this.plugin.settings;
     const own = at ? this.app.vault.getAbstractFileByPath(at.endsWith(".md") ? at : `${at}.md`) : null;
-    const template = own instanceof TFile ? await this.app.vault.cachedRead(own) : SKILL_TEMPLATE;
-    const body = fillSkill(template, { title: p.name, date: stamp(Date.now()).slice(0, 10), test });
+    const mine = own instanceof TFile ? parseKinds(await this.app.vault.cachedRead(own)) : [];
+    return mine.length > 0 ? mine : parseKinds(KINDS_TEMPLATE);
+  }
+
+  /** Adds the parts of its kind. Resolves to the way back, or null when they're all there already. */
+  async setKind(p: Practice, kind: Kind, test: string): Promise<(() => Promise<void>) | null> {
+    const file = await this.make(p);
+    const body = fillKind(kind.body, { title: p.name, date: stamp(Date.now()).slice(0, 10), test });
     let before = "";
     let after = "";
     await this.plugin.practice.write(file, (t) => {
       before = t;
-      after = withSkill(t, body, ["## Summary", HEADING, taskLogHeading]);
+      after = withSkill(t, body, ["## Summary", HEADING, this.plugin.settings.taskLogHeading]);
       return after;
     });
     if (before === after) return null;

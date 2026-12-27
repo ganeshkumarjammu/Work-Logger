@@ -26,11 +26,26 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
-## What's new in 2.2.0
+## What's new in 2.3.0
 
-- **Get better at a routine, session by session.** When you stop, or write a note, Yukti asks *One thing to do better next time?* It's the first thing you see when you start again.
-- **I want to master this, and teach it one day:** tick it when you add a routine, and write one test with a number (*10 serves: how many go in?*). After each session Yukti asks for that number, and the row shows how far you've come (*3/10 → 7/10*). Its note gets five levels, from *with help* to *teaching a beginner*. For a routine you already have: "⋯" → *Master this*.
-- **Your own template:** Settings → *Yukti's own notes* → *Template to master a routine*. Keep the line `**My test:**`.
+- **Routines get better, each in its own way.** When you add one, choose *What kind is it?* Its note gets the parts that fit, and after each time Yukti asks one question. Your answer is the first thing you see when you start again.
+
+| Kind | Asked after each time |
+| --- | --- |
+| Skill: sport, music, speaking, driving | Your test's number, and one thing to do better next time |
+| Learning: study, reading, a language | A number, and what you remember without looking |
+| Body: exercise, walking, sleep, food | A number, and how your body felt |
+| Habit: wake up early, drink water, journal | What will make it easier next time |
+| Cut down: smoking, sugar, phone, spending | What set it off, or what helped |
+| Calm and faith: prayer, meditation, gratitude | How you feel now |
+| People: family, friends, a mentor | What to remember for next time |
+| Care: medicine, pets, plants, home, money | What can be easier next time |
+| Making: writing, art, videos, business | A number, and the very next step |
+| Any other: just tick it | One thing to do better next time |
+
+- Every answer is optional. A routine with a number shows how far it has come (*3/10 → 7/10*).
+- **For a routine you already have:** "⋯" → *Choose its kind…*
+- **Your own kinds, in your own language:** Settings → *Yukti's own notes* → *Kinds of routine*. It's one note; each `# Name` is a kind. The marks `**Ask me after:**`, `**My test:**` and `**I measure:**` stay in English.
 
 ## What's new in 2.1.1
 

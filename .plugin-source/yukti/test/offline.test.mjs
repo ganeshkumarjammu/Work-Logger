@@ -33,3 +33,7 @@ test("no side door: no workers, no other programs, no opening of pages, no loggi
   const banned = [/new (Shared)?Worker/, /BroadcastChannel/, /postMessage/, /serviceWorker/, /location\s*\.\s*(href|assign|replace)/, /(obsidian|mailto|wss?|ftp|file):\/?\//, /openWithDefaultApp|openExternal|showInFolder/, /child_process|\bprocess\.(env|exec)/, /insertAdjacentHTML|outerHTML|document\.write/, /document\.cookie|sessionStorage/, /console\.\w+\(/, /atob\(|fromCharCode/];
   for (const b of banned) assert.equal(b.test(js), false, `found ${b}`);
 });
+
+test("fields that don't apply are hidden in the routine window", () => {
+  assert.match(css, /\.th-quick \.th-hidden\s*{\s*display:\s*none/);
+});

@@ -22,7 +22,7 @@ Two add-ons that work beside Work OS Logger. They need no internet and no accoun
 ## Install them in another vault
 
 **One at a time, by hand** (computer or phone):
-1. Get the zip from `.workos-update/plugins/`: `yukti-2.2.0.zip` or `day-logger-2.8.1.zip`. On a computer you may have to show hidden folders; on GitHub it's just a folder.
+1. Get the zip from `.workos-update/plugins/`: `yukti-2.3.0.zip` or `day-logger-2.8.1.zip`. On a computer you may have to show hidden folders; on GitHub it's just a folder.
 2. In your vault, open `.obsidian/plugins/` (make `plugins` if it isn't there). Make a folder named exactly `yukti` or `day-logger`, and unzip into it. `main.js` must be directly inside.
 3. Restart Obsidian. Settings → **Community plugins** → turn them on → switch on **Yukti** or **Day Logger**.
 

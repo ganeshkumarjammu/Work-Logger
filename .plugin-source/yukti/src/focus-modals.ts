@@ -254,8 +254,8 @@ export class StartRoutineModal extends Modal {
     const skill = plugin.practice.find(p.name)?.note.skill;
     const last = skill?.scores[skill.scores.length - 1];
     // What you told yourself last time comes first: that's how one session makes the next one better.
-    if (skill?.next) box.createEl("p", { cls: "th-checkin-task", text: `Do better now: ${skill.next.words}` });
-    if (skill?.test) box.createEl("p", { cls: "vk-hint", text: `My test: ${skill.test}${last ? ` Last time: ${last.score}` : ""}` });
+    if (skill?.last) box.createEl("p", { cls: "th-checkin-task", text: `${skill.last.fix ? "Do better now" : "Last time you said"}: ${skill.last.words}` });
+    if (skill?.test) box.createEl("p", { cls: "vk-hint", text: `${skill.label}: ${skill.test}${last ? ` Last time: ${last.score}` : ""}` });
     const what = textField(box, { label: "What will I do?", placeholder: "e.g. 20 minutes of breathing", value: "", ...(p.why ? { hint: `For: ${p.why}` } : {}) });
     reminder(form.createDiv({ cls: "vk-box" }), plugin.app, remind, (m) => {
       remind = m;

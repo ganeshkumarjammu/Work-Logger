@@ -110,7 +110,7 @@ export interface YuktiSettings {
   practiceFile: string;
   /** Where each routine's own note goes. "" = beside the day log. */
   ritualFolder: string;
-  /** Added to a routine's note when you want to master it. "" = the built-in one. */
+  /** The kinds of routine, each with the parts its note gets. "" = the built-in ones. */
   skillTemplate: string;
 }
 
@@ -459,7 +459,7 @@ export class YuktiSettingTab extends PluginSettingTab {
     text(files, "Focus Log", "Every focus on a task with its start and end. Routines keep theirs in their own notes.", s.focusLogFile, "Focus Log.md", (v) => ({ focusLogFile: v.trim() || DEFAULT_SETTINGS.focusLogFile }));
     text(files, "Day Log", "One line per day from Plan tomorrow: finished, slipped and why, and your correction.", s.dayLogFile, "Day Log.md", (v) => ({ dayLogFile: v.trim() || DEFAULT_SETTINGS.dayLogFile }));
     text(files, "Old Practice note", "Only for routines made before 1.27. What it knew is moved into each routine's own note, once.", s.practiceFile, "Practice.md", (v) => ({ practiceFile: v.trim() || DEFAULT_SETTINGS.practiceFile }));
-    text(files, "Template to master a routine", "Added to a routine's note when you choose to master it. Codes filled: {{title}} {{date}} {{test}}. Keep the line “**My test:**”: Yukti asks it after each session. Empty = the built-in one.", s.skillTemplate, "Templates/Routine.md", (v) => ({ skillTemplate: normalizeFolder(v) }));
+    text(files, "Kinds of routine", "One note with a “# Name” for each kind and its parts below. “**Ask me after:**” is the question after each time; “**My test:**” or “**I measure:**” asks for a number. Change them, or add your own kind. Codes filled: {{title}} {{date}} {{test: an example}}. Empty = the nine built-in kinds.", s.skillTemplate, "Templates/Routine kinds.md", (v) => ({ skillTemplate: normalizeFolder(v) }));
     text(files, "Folder for routine notes", "Each routine has one note here, and it holds everything: the plan, every time, your words. Empty = beside the Day Log.", s.ritualFolder, "Routines", (v) => ({ ritualFolder: normalizeFolder(v) }));
 
     // ---------- 7. New tasks ----------

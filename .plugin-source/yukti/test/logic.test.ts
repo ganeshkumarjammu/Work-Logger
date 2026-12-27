@@ -17,7 +17,8 @@ import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parse
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
 import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
-import { SKILL_TEMPLATE, fillSkill, parseSkill, skillWords, withSkill } from "../src/skill";
+import { KINDS_TEMPLATE } from "../src/kinds";
+import { fillKind, parseKinds, parseSkill, skillWords, withSkill } from "../src/skill";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -750,23 +751,39 @@ test("no particular day: counted, never due, never missed", () => {
   }
 });
 
-test("mastering a routine: the parts go in once, and the last score and fix are read back", () => {
-  const body = fillSkill("---\ntype: template\n---\n\n# X\n" + SKILL_TEMPLATE, { title: "Volleyball", date: "2026-12-27", test: "10 serves: how many go in?" });
-  assert.equal(body.startsWith("## Getting better"), true);
-  assert.equal(/{{|type: template/.test(body), false);
+test("every kind of routine: its parts go in once, and nothing it's counted from changes", () => {
+  const kinds = parseKinds(KINDS_TEMPLATE);
+  assert.equal(kinds.length, 9);
+  assert.deepEqual(kinds.map((k) => k.example !== null), [true, true, true, false, false, false, false, false, true]);
   const own = ["## Summary", "## Notes", "## Time log"];
-  const note = "---\ntype: routine\n---\n\n# Volleyball\n\n**Why:** fun\n**Plan:** 45m · twice a week · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 45m\n";
-  const done = withSkill(note, body, own);
-  assert.deepEqual(done.match(/^## .*$/gm), ["## Summary", "## Getting better", "## Teach a beginner", "## Notes", "## Time log"]);
-  assert.equal(withSkill(done, body, own), done);
-  // Everything the routine is counted from stays as it was.
-  assert.deepEqual(parseRoutine(done, "Volleyball")?.plans, parseRoutine(note, "Volleyball")?.plans);
-  assert.deepEqual(parseRoutine(done, "Volleyball")?.lines, parseRoutine(note, "Volleyball")?.lines);
-  let t = withDayNote(done, "## Notes", "2026-12-27", skillWords("Windy", "3/10", "Toss higher"));
-  t = withDayNote(t, "## Notes", "2026-12-29", skillWords("", "5/10", ""));
-  assert.deepEqual(parseSkill(t), { test: "10 serves: how many go in?", scores: [{ day: "2026-12-27", score: "3/10" }, { day: "2026-12-29", score: "5/10" }], next: { day: "2026-12-27", words: "Toss higher" } });
-  assert.equal(skillWords(" ", "", ""), "");
-  assert.deepEqual(parseSkill(note), { test: "", scores: [], next: null });
-  // Without a test the line is there to fill in, and nothing is asked.
-  assert.equal(parseSkill(withSkill(note, fillSkill(SKILL_TEMPLATE, { title: "V", date: "2026-12-27", test: "" }), own)).test, "");
+  const note = "---\ntype: routine\n---\n\n# X\n\n**Why:** y\n**Plan:** 5m · every day · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 5m\n";
+  for (const k of kinds) {
+    const body = fillKind(k.body, { title: "X", date: "2026-12-27", test: "" });
+    const done = withSkill(note, body, own);
+    assert.equal(/{{|- \[ \]/.test(done), false, k.name);
+    assert.equal(withSkill(done, body, own), done, k.name);
+    assert.deepEqual(done.match(/^## (?:Summary|Notes|Time log)$/gm), own, k.name);
+    const [a, b] = [parseRoutine(done, "X"), parseRoutine(note, "X")];
+    assert.deepEqual([a?.plans, a?.lines], [b?.plans, b?.lines], k.name);
+    // Only a skill asks for what to do better; without a number of yours, none is asked.
+    assert.deepEqual([a?.skill.kind, a?.skill.test, a?.skill.ask === ""], [true, "", k === kinds[0]], k.name);
+  }
+  assert.equal(parseSkill(note).kind, false);
+});
+
+test("the last number and answer are read back for the next start", () => {
+  const first = parseKinds(KINDS_TEMPLATE)[0];
+  const body = fillKind(first?.body ?? "", { title: "V", date: "2026-12-27", test: "10 serves: how many go in?" });
+  let t = withDayNote(`# V\n\n${body}\n\n## Notes\n`, "## Notes", "2026-12-27", skillWords("Windy", "3/10", "Toss higher", true));
+  t = withDayNote(t, "## Notes", "2026-12-29", skillWords("", "5/10", "", true));
+  const s = parseSkill(t);
+  assert.deepEqual([s.label, s.test, s.scores.map((x) => x.score), s.last], ["My test", "10 serves: how many go in?", ["3/10", "5/10"], { day: "2026-12-27", words: "Toss higher", fix: true }]);
+  assert.deepEqual(parseSkill(withDayNote(t, "## Notes", "2026-12-30", skillWords("", "", "calm", false))).last, { day: "2026-12-30", words: "calm", fix: false });
+  assert.equal(skillWords(" ", "", "", true), "");
+});
+
+test("your own kinds: any language, words outside a kind are left alone", () => {
+  const mine = parseKinds("---\ntype: x\n---\nIntro\n\n# How to use this\nJust words.\n\n# Jardín\n\n## Cómo lo hago\n\n**Ask me after:** ¿Qué planta necesita agua?\n");
+  assert.deepEqual(mine.map((k) => [k.name, k.ask, k.example]), [["Jardín", "¿Qué planta necesita agua?", null]]);
+  assert.deepEqual(parseKinds("nothing here"), []);
 });
