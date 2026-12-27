@@ -222,7 +222,7 @@ export class PracticeModal extends Modal {
     name.value = old?.name ?? "";
     why.value = old?.why ?? "";
     box = form.createDiv({ cls: "vk-box" });
-    let minutes = old?.minutes ?? 15;
+    let minutes = old?.minutes ?? 5;
     minuteChoices(box.createDiv({ cls: "vk-form" }), this.app, { label: "How long each time? (small enough for a bad day)", usual: [5, 10, 15, 30, 45, 60], max: 1439 }, minutes, (m) => {
       minutes = m;
     });

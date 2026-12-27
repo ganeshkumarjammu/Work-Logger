@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.1.1
+
+- A new routine starts at **5 minutes** each time, not 15. Routines you already have keep their length.
+
 ## What's new in 2.1.0
 
 - **Routines without a fixed day.** Under *How often?* there are two new choices, for things like a game you play when you can:
