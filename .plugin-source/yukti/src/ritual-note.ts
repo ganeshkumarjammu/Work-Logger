@@ -124,13 +124,6 @@ export class RitualNotes {
   async write(p: Practice, day: string, words: string): Promise<void> {
     const file = await this.make(p);
     await this.plugin.practice.write(file, (t) => withDayNote(t, HEADING, day, words));
-    this.plugin.record.linkRitual(p.name, day, file);
-  }
-
-  /** The day's line in the daily note may be written after the note was. */
-  async relink(name: string, day: string): Promise<void> {
-    const file = this.find(name);
-    if (file && (await this.app.vault.cachedRead(file)).split(/\r?\n/).includes(`### ${day}`)) this.plugin.record.linkRitual(name, day, file);
   }
 }
 

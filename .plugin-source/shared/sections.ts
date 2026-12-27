@@ -67,19 +67,20 @@ function sectionEnd(lines: readonly string[], heading: number): number {
 /** The two "auto"s follow the list that's there, so an old list never gets mixed up. They differ only while it's too short to tell. */
 export type LogOrder = "oldest" | "newest" | "auto-oldest" | "auto-newest";
 
-/** Puts a timed line in its place in the list under a heading. A missing heading is added at the end. */
+/** Puts a timed line, with anything below it, in its place in the list under a heading. A missing heading is added at the end. */
 export function insertUnderHeading(data: string, heading: string, line: string, order: LogOrder = "oldest"): string {
   const eol = eolOf(data);
+  const block = line.split("\n");
   const lines = data.split(/\r?\n/);
   const h = findHeading(lines, heading);
   if (h === -1) {
     const body = data.replace(/\s+$/, "");
-    return `${body}${body.length > 0 ? eol + eol : ""}${heading.trim()}${eol}${line}${eol}`;
+    return `${body}${body.length > 0 ? eol + eol : ""}${heading.trim()}${eol}${block.join(eol)}${eol}`;
   }
   const end = sectionEnd(lines, h);
   for (let i = h + 1; i < end; i++) {
     if (EMPTY_BULLET.test(lines[i] ?? "")) {
-      lines[i] = line;
+      lines.splice(i, 1, ...block);
       return lines.join(eol);
     }
   }
@@ -98,12 +99,12 @@ export function insertUnderHeading(data: string, heading: string, line: string, 
   const lean = first === undefined || last === undefined ? 0 : first.key.localeCompare(last.key);
   const newest = order === "newest" || (order === "auto-newest" && lean >= 0) || (order === "auto-oldest" && lean > 0);
   const before = key === null ? undefined : timed.find((t) => (newest ? t.key < key : t.key > key));
-  if (before) lines.splice(before.at, 0, line);
+  if (before) lines.splice(before.at, 0, ...block);
   else {
     // An intro line under the heading keeps its place above the list.
     let at = lastBullet + 1;
     if (lastBullet === h) while (at < end && (lines[at] ?? "").trim() !== "") at += 1;
-    lines.splice(at, 0, line);
+    lines.splice(at, 0, ...block);
   }
   return lines.join(eol);
 }

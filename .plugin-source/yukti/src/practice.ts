@@ -111,7 +111,6 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
       if (minutes > 0) await host.plugin.ritualNotes.make(p);
       await host.plugin.record.ticked(p.name, minutes);
       host.plugin.record.routineSummaries();
-      if (minutes > 0) await host.plugin.ritualNotes.relink(p.name, today);
       return async () => {
         await host.plugin.record.ticked(p.name, before);
         host.plugin.record.routineSummaries();

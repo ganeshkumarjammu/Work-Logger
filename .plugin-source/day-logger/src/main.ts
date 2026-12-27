@@ -2,6 +2,7 @@ import { ItemView, Menu, Notice, Platform, Plugin, TFile, setIcon, setTooltip } 
 import { yukti, type DayLoggerApi, type HeaderEntry } from "../../shared/api";
 import { Banner, type BannerPlace } from "../../shared/banner";
 import { clockOf, duration, ticking } from "../../shared/clock";
+import { timeFirst } from "../../shared/day-line";
 import { getDailyNote, oldData } from "../../shared/daily";
 import { ColourKeeper } from "../../shared/frame";
 import { OneClock } from "../../shared/one-clock";
@@ -9,12 +10,11 @@ import { WorkOsClock, whenWorkOsStarts, workOsVault } from "../../shared/work-os
 import { insertUnderHeading, type LogOrder } from "../../shared/sections";
 import { KIND_INFO, parseData, type Data, type Kind, type Session, type Settings, type Target } from "./data";
 import { keepTypingInSight } from "../../shared/phone";
-import { finishLine, formatLine, noteLine, notes, oneLine, saidOf, type Parts } from "./lines";
+import { below, finishLine, formatLine, noteLine, oneLine, type Parts } from "./lines";
 import { CorrectModal, LogModal, PickModal, RemindModal, StartModal, StopModal, type Deps, type LogInput, type StartInput, type Where } from "./modals";
 import { addEntry, choices, closeEntry } from "./notes";
 import { DayLoggerSettings } from "./settings";
 
-const RUNNING = "running";
 /** A reminder answered later than this means you were probably away. */
 const LATE_MS = 5 * 60_000;
 
@@ -70,9 +70,7 @@ export default class DayLoggerPlugin extends Plugin {
 
     // The ids are the old ones, so your own hotkeys keep working.
     this.addCommand({ id: "log-activity", name: "Log an activity", icon: "notebook-pen", hotkeys: [{ modifiers: ["Mod", "Alt"], key: "L" }], callback: () => this.openLog("activity") });
-    this.addCommand({ id: "log-idea", name: "Log an idea", icon: "lightbulb", callback: () => this.openLog("idea") });
-    this.addCommand({ id: "log-thought", name: "Log a thought", icon: "message-circle", callback: () => this.openLog("thought") });
-    this.addCommand({ id: "log-lesson", name: "Log a lesson", icon: "graduation-cap", callback: () => this.openLog("lesson") });
+    this.addCommand({ id: "log-thought", name: "Log a note", icon: "sticky-note", callback: () => this.openLog("note") });
     this.addCommand({ id: "toggle-focus", name: "Start or stop the timer", icon: "play", hotkeys: [{ modifiers: ["Mod", "Alt"], key: "F" }], callback: () => this.toggle() });
     this.addCommand({ id: "quick-start-last-task", name: "Start the timer on the last task", icon: "play", hotkeys: [{ modifiers: ["Mod", "Alt", "Shift"], key: "F" }], callback: () => this.quickStart() });
     this.whenRunning("pause-timer", "Pause or resume the timer", "pause", () => this.togglePause());
@@ -103,7 +101,7 @@ export default class DayLoggerPlugin extends Plugin {
       this.colours.show();
       const wos = saved === null || saved === undefined ? workOsVault(this.app) : null;
       // A Work OS vault: the same heading and minutes, so its totals count these lines too.
-      if (wos) void this.change({ dailyHeading: wos.logHeading, taskHeading: wos.logHeading, timeStyle: "plain", minsField: true });
+      if (wos) void this.change({ dailyHeading: wos.logHeading, taskHeading: wos.logHeading, minsField: true });
       this.paint();
     });
     // The bar goes along to the note you open.
@@ -285,7 +283,7 @@ export default class DayLoggerPlugin extends Plugin {
 
   private line(p: Parts): string {
     const tag = this.settings.places.activity.tag;
-    return `${formatLine(this.settings, p)}${tag && !p.running ? ` #${tag}` : ""}`;
+    return `${formatLine({ ...p, field: this.settings.minsField })}${tag && !p.running ? ` #${tag}` : ""}`;
   }
 
   private put(file: TFile, heading: string, line: string, order: LogOrder = "oldest"): Promise<string> {
@@ -309,10 +307,9 @@ export default class DayLoggerPlugin extends Plugin {
     const note = i.saveTo === "daily" ? null : this.logNote(target);
     const toDaily = i.saveTo !== "task" || !note;
     const range = until ? `-${clock(until)}` : "";
-    const long = until ? duration(minutes(at, until)) : "";
     const linked = target && this.file(target.path) ? [target.path] : [];
     const write = (time: string, task: string): string =>
-      kind === "activity" ? this.line({ time: time + range, text, duration: long, ...(until ? { minutes: minutes(at, until) } : {}), task }) : noteLine(this.settings, kind, time, text, task, this.settings.places[kind].tag);
+      kind === "activity" ? this.line({ time: time + range, text, minutes: until ? minutes(at, until) : null, task }) + (i.below ?? "") : noteLine(kind, time, text, task, this.settings.places[kind].tag);
     if (toDaily) {
       const d = await this.daily(at);
       await this.put(d, this.headingFor(kind), write(clock(at), this.links(linked, d.path)));
@@ -326,11 +323,11 @@ export default class DayLoggerPlugin extends Plugin {
   }
 
   private dailyRunning(s: Session, from: string): string {
-    return this.line({ time: clock(new Date(s.startedAt)), text: s.title, duration: RUNNING, task: this.links(s.visited, from), running: true }) + notes(saidOf(s));
+    return this.line({ time: clock(new Date(s.startedAt)), text: s.title, minutes: null, task: this.links(s.visited, from), running: true }) + below(s);
   }
 
   private taskRunning(s: Session, after = ""): string {
-    return this.line({ time: stamp(new Date(s.segmentStartedAt)), text: s.title, duration: RUNNING, running: true }) + (after || notes(saidOf(s)));
+    return this.line({ time: stamp(new Date(s.segmentStartedAt)), text: s.title, minutes: null, running: true }) + (after || below(s));
   }
 
   /** Writes the running lines, so the start is on paper even if Obsidian closes. */
@@ -358,11 +355,11 @@ export default class DayLoggerPlugin extends Plugin {
     if (s.logToDaily) {
       const d = this.file(s.dailyPath) ?? (await this.daily(start));
       const time = `${clock(start)}-${clock(now)}`;
-      const long = duration(minutes(start, now));
-      const done = this.line({ time, text: s.title, duration: long, minutes: minutes(start, now), task: this.links(s.visited, d.path) }) + notes(saidOf(s), outcome);
-      await this.app.vault.process(d, (t) => finishLine(t, { heading: this.headingFor("activity"), running: s.dailyLine, done, start: clock(start), time, duration: long, order: "oldest" }));
+      const long = minutes(start, now);
+      const done = this.line({ time, text: s.title, minutes: long, task: this.links(s.visited, d.path) }) + below(s, outcome);
+      await this.app.vault.process(d, (t) => finishLine(t, { heading: this.headingFor("activity"), running: s.dailyLine, done, start: clock(start), lead: timeFirst({ time, minutes: long, field: this.settings.minsField }), order: "oldest" }));
     }
-    await this.closeTask(s, now, notes(saidOf(s), outcome));
+    await this.closeTask(s, now, below(s, outcome));
   }
 
   private async closeTask(s: Session, now: Date, after: string): Promise<void> {
@@ -370,9 +367,9 @@ export default class DayLoggerPlugin extends Plugin {
     const note = this.logNote(s.target);
     if (note) {
       const time = `${stamp(start)}-${clock(now)}`;
-      const long = duration(minutes(start, now));
-      const done = this.line({ time, text: s.title, duration: long, minutes: minutes(start, now) }) + after;
-      await this.app.vault.process(note, (t) => finishLine(t, { heading: this.settings.taskHeading, running: s.taskLine, done, start: stamp(start), time, duration: long, order: this.taskOrder() }));
+      const long = minutes(start, now);
+      const done = this.line({ time, text: s.title, minutes: long }) + after;
+      await this.app.vault.process(note, (t) => finishLine(t, { heading: this.settings.taskHeading, running: s.taskLine, done, start: stamp(start), lead: timeFirst({ time, minutes: long, field: this.settings.minsField }), order: this.taskOrder() }));
       await closeEntry(this.app, this.settings, note, start, now);
     }
     await this.count(s.target, start, now, s.title);
@@ -386,7 +383,7 @@ export default class DayLoggerPlugin extends Plugin {
 
   async start(i: StartInput): Promise<void> {
     if (i.endsAt && i.endsAt.getTime() <= Date.now()) {
-      await this.log({ kind: "activity", text: saidOf(i) ? `${i.title}: ${saidOf(i)}` : i.title, at: i.startedAt, until: i.endsAt, target: i.target, saveTo: i.saveTo });
+      await this.log({ kind: "activity", text: i.title, below: below(i), at: i.startedAt, until: i.endsAt, target: i.target, saveTo: i.saveTo });
       return;
     }
     if (!(await this.oneClock.clear(i.title))) throw new Error("the other timer is still running.");
@@ -450,7 +447,7 @@ export default class DayLoggerPlugin extends Plugin {
     if (!s) return;
     const next = { ...this.withStart(s, to.startedAt), title: to.title, remind: to.remind, remindAt: to.remind === s.remind ? s.remindAt : DayLoggerPlugin.remindAt(Date.now(), to.remind) };
     const swap = async (file: TFile | null, heading: string, old: string | null, line: string, start: string, order: LogOrder): Promise<void> => {
-      if (file && old !== null && old !== line) await this.app.vault.process(file, (t) => finishLine(t, { heading, running: old, done: line, start, time: start, duration: RUNNING, order, still: true }));
+      if (file && old !== null && old !== line) await this.app.vault.process(file, (t) => finishLine(t, { heading, running: old, done: line, start, lead: timeFirst({ time: start, minutes: null, running: true }), order }));
     };
     const d = this.file(s.dailyPath);
     if (s.logToDaily && d) {
@@ -488,7 +485,7 @@ export default class DayLoggerPlugin extends Plugin {
       const d = this.file(s.dailyPath) ?? (await this.daily(new Date(s.startedAt)));
       const line = this.dailyRunning(next, d.path);
       const from = clock(new Date(s.startedAt));
-      await this.app.vault.process(d, (x) => finishLine(x, { heading: this.headingFor("activity"), running: s.dailyLine, done: line, start: from, time: from, duration: RUNNING, order: "oldest", still: true }));
+      await this.app.vault.process(d, (x) => finishLine(x, { heading: this.headingFor("activity"), running: s.dailyLine, done: line, start: from, lead: timeFirst({ time: from, minutes: null, running: true }), order: "oldest" }));
       next.dailyPath = d.path;
       next.dailyLine = line;
     }
@@ -572,7 +569,7 @@ export default class DayLoggerPlugin extends Plugin {
       onTimes: () => this.openCorrect(),
       actions: [
         { key: "pause", label: paused ? "Resume" : "Pause", icon: paused ? "play" : "pause", run: () => this.togglePause() },
-        { key: "log", label: "Log", icon: "notebook-pen", run: () => this.openLog("thought") },
+        { key: "log", label: "Log", icon: "notebook-pen", run: () => this.openLog("note") },
         { key: "stop", label: "Stop", icon: "square", run: () => this.openStop() },
       ],
     }, place);

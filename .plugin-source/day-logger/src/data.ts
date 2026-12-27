@@ -2,22 +2,17 @@ import { parseBar, parseFrame, type Bar, type Frame } from "../../shared/frame";
 import { PLACE_VERSION, computerPlace, parsePlace, type BannerPlace } from "../../shared/banner";
 import { isObj, type DailySettings } from "../../shared/daily";
 
-/** What a line in the log can be. */
-export const KINDS = ["activity", "idea", "thought", "lesson"] as const;
+/** What a line in the log can be: something you did, or something to remember. An idea or a lesson is a note too. */
+export const KINDS = ["activity", "note"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const KIND_INFO: Record<Kind, { label: string; plural: string; mark: string; ask: string; example: string }> = {
   activity: { label: "Activity", plural: "Activities", mark: "", ask: "What did you do?", example: "e.g. Called the bank" },
-  idea: { label: "Idea", plural: "Ideas", mark: "💡", ask: "What's the idea?", example: "e.g. Send the weekly summary by script" },
-  thought: { label: "Thought", plural: "Thoughts", mark: "💭", ask: "What's on your mind?", example: "e.g. I plan more than I can do" },
-  lesson: { label: "Lesson", plural: "Lessons", mark: "🎓", ask: "What did you learn?", example: "e.g. Check the units before solving" },
+  note: { label: "Note", plural: "Notes", mark: "📝", ask: "What do you want to remember?", example: "e.g. The court is free after 5 #idea" },
 };
 
 export const SAVE_TO = ["both", "task", "daily"] as const;
 export type SaveTo = (typeof SAVE_TO)[number];
-
-export const PART_STYLES = { plain: "Plain", bold: "Bold", italic: "Italic", code: "Code box", highlight: "Highlight" } as const;
-export type PartStyle = keyof typeof PART_STYLES;
 
 /** Where one kind of line goes. */
 export interface Place {
@@ -35,12 +30,7 @@ export interface Settings extends DailySettings {
   /** Offered next time. "" = none. */
   lastTaskPath: string;
   saveTo: SaveTo;
-  timeStyle: PartStyle;
-  textStyle: PartStyle;
-  durationStyle: PartStyle;
-  /** {time} {text} {duration} {task}. "" = the three styles. */
-  customFormat: string;
-  /** Also write "[mins:: 45]" after the time, for Work OS Logger and Dataview totals. */
+  /** Write the length as "[mins:: 45]", for Work OS Logger and Dataview totals. */
   minsField: boolean;
   bannerComputer: BannerPlace;
   bannerPhone: BannerPlace;
@@ -64,16 +54,12 @@ export const DEFAULTS: Settings = {
   dailyFolder: "",
   dailyFormat: "",
   dailyHeading: "## Log",
-  places: { activity: { heading: "", tag: "" }, idea: { heading: "", tag: "idea" }, thought: { heading: "", tag: "" }, lesson: { heading: "", tag: "" } },
+  places: { activity: { heading: "", tag: "" }, note: { heading: "", tag: "" } },
   taskHeading: "## Time log",
   syncTaskNotesTimeEntries: true,
   taskFolder: "",
   lastTaskPath: "",
   saveTo: "both",
-  timeStyle: "code",
-  textStyle: "bold",
-  durationStyle: "italic",
-  customFormat: "",
   minsField: false,
   bannerComputer: "top",
   bannerPhone: "top",
@@ -131,7 +117,6 @@ const int = (x: unknown, or: number, max: number): number => (typeof x === "numb
 const date = (x: unknown): string | null => (typeof x === "string" && !Number.isNaN(Date.parse(x)) ? x : null);
 const some = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
 const heading = (x: unknown, or: string): string => str(x, or).trim() || or;
-export const isStyle = (x: unknown): x is PartStyle => typeof x === "string" && Object.prototype.hasOwnProperty.call(PART_STYLES, x);
 export const parseSaveTo = (x: unknown): SaveTo => SAVE_TO.find((v) => v === x) ?? DEFAULTS.saveTo;
 export const cleanTag = (s: string): string => s.trim().replace(/^#+/, "").replace(/\s+/g, "-");
 
@@ -145,24 +130,17 @@ function parseSettings(raw: unknown): Settings {
   const r = isObj(raw) ? raw : {};
   const p = isObj(r["places"]) ? r["places"] : {};
   const d = DEFAULTS;
-  const style = (k: "timeStyle" | "textStyle" | "durationStyle"): PartStyle => {
-    const v = r[k];
-    return isStyle(v) ? v : d[k];
-  };
   return {
     dailyFolder: str(r["dailyFolder"], "").trim(),
     dailyFormat: str(r["dailyFormat"], "").trim(),
     dailyHeading: heading(r["dailyHeading"], d.dailyHeading),
-    places: { activity: parsePlaceOf(p["activity"], d.places.activity), idea: parsePlaceOf(p["idea"], d.places.idea), thought: parsePlaceOf(p["thought"], d.places.thought), lesson: parsePlaceOf(p["lesson"], d.places.lesson) },
+    // Until 2.9 a note was called a thought.
+    places: { activity: parsePlaceOf(p["activity"], d.places.activity), note: parsePlaceOf(p["note"] ?? p["thought"], d.places.note) },
     taskHeading: heading(r["taskHeading"], d.taskHeading),
     syncTaskNotesTimeEntries: bool(r["syncTaskNotesTimeEntries"], d.syncTaskNotesTimeEntries),
     taskFolder: str(r["taskFolder"], "").trim(),
     lastTaskPath: str(r["lastTaskPath"], "").trim(),
     saveTo: parseSaveTo(r["saveTo"]),
-    timeStyle: style("timeStyle"),
-    textStyle: style("textStyle"),
-    durationStyle: style("durationStyle"),
-    customFormat: str(r["customFormat"], ""),
     minsField: bool(r["minsField"], d.minsField),
     bannerComputer: computerPlace({ place: r["bannerComputer"], version: r["bannerVersion"], chosen: r["bannerChosen"] }, d.bannerComputer),
     bannerVersion: PLACE_VERSION,

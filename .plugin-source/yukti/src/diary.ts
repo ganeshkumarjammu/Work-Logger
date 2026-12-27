@@ -101,7 +101,7 @@ export function isWritten(row: DiaryRow, text: string): boolean {
   const lines = text.split(/\r?\n/);
   // Day Logger may put its times in bold, italic or a code box.
   if (row.when !== null) return lines.some((l) => l.replace(/^- [`*_=]{0,2}/, "- ").startsWith(`- ${row.when?.slice(0, 5) ?? ""}-`));
-  return lines.some((l) => /^- \d{2}:\d{2} ✓ /.test(l) && l.includes(row.note?.split("/").pop() ?? row.name));
+  return lines.some((l) => /^- \d{2}:\d{2} (?:· )?✓ /.test(l) && l.includes(row.note?.split("/").pop() ?? row.name));
 }
 
 export interface Diary {

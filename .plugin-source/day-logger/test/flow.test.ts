@@ -34,27 +34,37 @@ const own = (path: string): any => ({ path, title: path.split("/").pop()?.replac
 test.beforeEach(() => mock.timers.enable({ apis: ["Date"], now: at("12:00") }));
 test.afterEach(() => mock.timers.reset());
 
-for (const settings of [SETTINGS, {}, { ...SETTINGS, customFormat: "{time} | {text} [{duration}] ({task})" }, { ...SETTINGS, textStyle: "highlight", durationStyle: "code" }]) {
-  test(`the same lines as 1.4.1: ${JSON.stringify(settings)}`, async () => {
+/** What 1.4.1 wrote, in today's form: the time first, and what you said below. */
+const modern = (text: string): string => text.split("\n").map((l) => {
+  const m = l.includes("2026-12-20") ? null : /^- `?((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}(?:-\d{2}:\d{2})?)`? (▶ )?(\*\*.*?\*\*)(?: _(.*?)_)?( \(.*?\))?(?: — (.*?))?(?: ?✔ (.*))?$/.exec(l);
+  if (!m) return l;
+  const long = m[2] ? "▶ running" : m[4]?.replace(" min", "m").replace("h 0", "h ");
+  return [`- ${m[1]} · ${long ? `${long} · ` : ""}${m[3]}${m[5] ?? ""}`, ...(m[6] ? [`\t- Details: ${m[6]}`] : []), ...(m[7] ? [`\t- Result: ${m[7]}`] : []), // 1.4.1 dropped the details when you switched task.
+    ...(l.includes("(switched to") ? ["\t- Details: outline"] : [])].join("\n");
+}).join("\n");
+const old = (p: any): any => ({ ...(state(p) as any), day: modern(p.app.text("2026-12-26.md")), report: modern(p.app.text("T/Report.md")), second: modern(p.app.text("T/Second.md")) });
+
+for (const settings of [SETTINGS, {}]) {
+  test(`the same records as 1.4.1, in one style: ${JSON.stringify(settings)}`, async () => {
     const a = await make(Old, settings), b = await make(DayLogger, settings);
     for (const [from, to, path, saveTo] of [["09:00", null, null, "both"], ["08:00", "08:45", "T/Report.md", "both"], ["07:30", "09:05", "T/Report.md", "task"], ["10:00", "10:10", "T/Report.md", "daily"]] as const) {
       const [s, e] = [at(from), to ? at(to) : null];
       await a.logActivity({ text: "Did it\nwell", at: s, until: e, taskPath: saveTo === "daily" ? null : path, toDaily: saveTo !== "task" });
       await b.log({ kind: "activity", text: "Did it\nwell", at: s, until: e, target: path && saveTo !== "daily" ? own(path) : null, saveTo });
     }
-    assert.deepEqual(state(b), state(a));
+    assert.deepEqual(state(b), old(a));
     clockAt("13:00");
     await a.startSession({ title: "Write", details: "outline", taskPath: "T/Report.md", toDaily: true });
     await b.start({ title: "Write", details: "outline", target: own("T/Report.md"), saveTo: "both", startedAt: new Date(), remind: 0 });
-    assert.deepEqual(state(b), state(a));
+    assert.deepEqual(state(b), old(a));
     clockAt("13:20");
     await a.switchTask(a.app.vault.getAbstractFileByPath("T/Second.md"));
     await b.switchTask(own("T/Second.md"));
-    assert.deepEqual(state(b), state(a));
+    assert.deepEqual(state(b), old(a));
     clockAt("14:05");
     await a.stopSession("first draft");
     await b.stop(undefined, new Date(), "first draft");
-    assert.deepEqual(state(b), state(a));
+    assert.deepEqual(state(b), old(a));
     assert.equal(b.session, null);
   });
 }
@@ -67,16 +77,23 @@ test("a timer started by 1.4.1 is finished by 2.0", async () => {
   b.app = a.app;
   clockAt("13:30");
   await b.stop();
-  assert.match(b.app.text("2026-12-26.md"), /- 13:00-13:30 \*\*Write\*\* _30 min_ \(\[\[Report\]\]\)\n/);
-  assert.match(b.app.text("T/Report.md"), /- 2026-12-26 13:00-13:30 \*\*Write\*\* _30 min_/);
+  assert.match(b.app.text("2026-12-26.md"), /- 13:00-13:30 · 30m · \*\*Write\*\* \(\[\[Report\]\]\)\n/);
+  assert.match(b.app.text("T/Report.md"), /- 2026-12-26 13:00-13:30 · 30m · \*\*Write\*\*/);
   assert.equal(/running/.test(b.app.text("2026-12-26.md") + b.app.text("T/Report.md")), false);
 });
 
-test("ideas, thoughts and lessons: their own mark, only ideas tagged, each heading can differ", async () => {
-  const p = await make(DayLogger, { ...SETTINGS, places: { lesson: { heading: "## Night", tag: "learned" } } });
-  for (const kind of ["idea", "thought", "lesson"]) await p.log({ kind, text: "x y", at: at("10:00"), until: null, target: null, saveTo: "both" });
-  assert.equal(p.app.text("2026-12-26.md"), "# Day\n\n## ☀️ Karma: Log\n- 07:00 Woke up\n- 10:00 💡 **Idea:** x y #idea\n- 10:00 💭 **Thought:** x y\n\n## Night\n- 10:00 🎓 **Lesson:** x y #learned\n");
-  assert.equal(noteLine(p.settings, "idea", "10:00", "x", "[[A]]", ""), "- 10:00 💡 **Idea:** x ([[A]])");
+test("a note has its own mark, and may have its own heading and tag; a thought's old settings are kept", async () => {
+  const p = await make(DayLogger, { ...SETTINGS, places: { thought: { heading: "## Night", tag: "seen" } } });
+  await p.log({ kind: "note", text: "x\ny #idea", at: at("10:00"), until: null, target: null, saveTo: "both" });
+  assert.equal(p.app.text("2026-12-26.md"), "# Day\n\n## ☀️ Karma: Log\n- 07:00 Woke up\n\n## Night\n- 10:00 · 📝 **Note:** x y #idea #seen\n");
+  assert.equal(noteLine("note", "10:00", "x", "[[A]]", ""), "- 10:00 · 📝 **Note:** x ([[A]])");
+});
+
+test("only a time and what you did: one line, nothing else", async () => {
+  const p = await make(DayLogger);
+  await p.log({ kind: "activity", text: "Brushing", at: at("10:23"), until: at("10:33"), target: null, saveTo: "both" });
+  await p.log({ kind: "activity", text: "Came home", at: at("10:40"), until: null, target: null, saveTo: "both" });
+  assert.match(p.app.text("2026-12-26.md"), /\n- 10:23-10:33 · 10m · \*\*Brushing\*\*\n- 10:40 · \*\*Came home\*\*\n/);
 });
 
 test("pause saves the time so far, resume starts a new line, and both add up", async () => {
@@ -85,7 +102,7 @@ test("pause saves the time so far, resume starts a new line, and both add up", a
   await p.start({ title: "Meeting", why: "", details: "", target: null, saveTo: "both", startedAt: new Date(), remind: 0 });
   clockAt("13:20");
   await p.pause();
-  assert.match(p.app.text("2026-12-26.md"), /13:00-13:20 \*\*Meeting\*\* _20 min_/);
+  assert.match(p.app.text("2026-12-26.md"), /13:00-13:20 · 20m · \*\*Meeting\*\*/);
   assert.deepEqual(p.api.running(), { label: "Meeting", paused: true });
   // Obsidian closes and opens again meanwhile.
   const q = await make(DayLogger, SETTINGS, {}, p.saved.session);
@@ -94,7 +111,7 @@ test("pause saves the time so far, resume starts a new line, and both add up", a
   await q.resume();
   clockAt("14:15");
   await q.stop();
-  assert.match(q.app.text("2026-12-26.md"), /13:00-13:20 \*\*Meeting\*\* _20 min_\n- 14:00-14:15 \*\*Meeting\*\* _15 min_\n/);
+  assert.match(q.app.text("2026-12-26.md"), /13:00-13:20 · 20m · \*\*Meeting\*\*\n- 14:00-14:15 · 15m · \*\*Meeting\*\*\n/);
   assert.equal(obsidian.notices.at(-1), "⏹ Meeting: 35 min");
 });
 
@@ -102,12 +119,12 @@ test("the purpose is written on the line, with your notes, and survives a restar
   const p = await make(DayLogger);
   clockAt("15:00");
   await p.start({ title: "Call", why: "Agree on dates", details: "ask Ravi", target: null, saveTo: "both", startedAt: new Date(), remind: 0 });
-  assert.match(p.app.text("2026-12-26.md"), /15:00 ▶ \*\*Call\*\* _running_ — Why: Agree on dates\. ask Ravi/);
+  assert.match(p.app.text("2026-12-26.md"), /- 15:00 · ▶ running · \*\*Call\*\*\n\t- Why: Agree on dates\n\t- Details: ask Ravi\n/);
   const q = await make(DayLogger, SETTINGS, {}, p.saved.session);
   q.app = p.app;
   clockAt("15:10");
   await q.stop(undefined, new Date(), "Set for May");
-  assert.match(q.app.text("2026-12-26.md"), /15:00-15:10 \*\*Call\*\* _10 min_ — Why: Agree on dates\. ask Ravi ✔ Set for May/);
+  assert.match(q.app.text("2026-12-26.md"), /- 15:00-15:10 · 10m · \*\*Call\*\*\n\t- Why: Agree on dates\n\t- Details: ask Ravi\n\t- Result: Set for May\n/);
 });
 
 test("a corrected start moves the line to its place; your own words on a running line stay", async () => {
@@ -117,12 +134,13 @@ test("a corrected start moves the line to its place; your own words on a running
   await p.log({ kind: "activity", text: "Tea", at: at("12:50"), until: null, target: null, saveTo: "both" });
   await p.correct({ title: "Long call", startedAt: at("12:40"), remind: 0 });
   const lines = (): string[] => p.app.text("2026-12-26.md").split("\n").filter((l: string) => l.startsWith("- "));
-  assert.deepEqual(lines(), ["- 07:00 Woke up", "- 12:40 ▶ **Long call** _running_", "- 12:50 **Tea**"]);
+  assert.deepEqual(lines(), ["- 07:00 Woke up", "- 12:40 · ▶ running · **Long call**", "- 12:50 · **Tea**"]);
   const file = p.app.vault.getAbstractFileByPath("2026-12-26.md");
-  file.data = file.data.replace("**Long call** _running_", "**Long call with Ravi** _running_ about the plan");
+  file.data = file.data.replace("**Long call**", "**Long call with Ravi** about the plan\n\t- He was late");
   clockAt("13:10");
-  await p.stop(at("12:40"), at("13:10"), "");
-  assert.deepEqual(lines(), ["- 07:00 Woke up", "- 12:40-13:10 **Long call with Ravi** _30 min_ about the plan", "- 12:50 **Tea**"]);
+  await p.stop(at("12:40"), at("13:10"), "Fixed");
+  assert.deepEqual(lines(), ["- 07:00 Woke up", "- 12:40-13:10 · 30m · **Long call with Ravi** about the plan", "- 12:50 · **Tea**"]);
+  assert.match(p.app.text("2026-12-26.md"), /about the plan\n\t- He was late\n\t- Result: Fixed\n- 12:50/);
 });
 
 const hub = (over: object = {}): any => {
@@ -148,7 +166,7 @@ test("with Yukti: each stretch is counted once, on the right task", async () => 
   assert.deepEqual([h.seen.at(-1).task.title, h.seen.at(-1).minutes], ["Pay", 10]);
   // A checkbox's note gets no log of its own.
   assert.equal(p.app.text("T/Second.md").includes("Paid"), false);
-  assert.match(p.app.text("2026-12-26.md"), /11:00-11:10 \*\*Paid\*\* _10 min_ \(\[\[Second\]\]\)/);
+  assert.match(p.app.text("2026-12-26.md"), /11:00-11:10 · 10m · \*\*Paid\*\* \(\[\[Second\]\]\)/);
   // Yukti writes newest first, but the note's own order is kept: this list had only one line, so newest first.
   assert.match(p.app.text("T/Report.md"), /## Time log\n- 2026-12-26 13:20/);
   const off = hub();
@@ -179,9 +197,9 @@ test("one timer at a time: asks, pauses the other, and Cancel starts nothing", a
 test("a 1.4.1 settings file keeps every choice; junk falls back", () => {
   const old = { dailyHeading: "## ☀️ Karma: Log", saveTo: "task", mobileTimer: false, timeStyle: "plain", lastTaskPath: "a.md", customFormat: "" };
   const s = parseData({ settings: old, session: null }).settings;
-  assert.deepEqual([s.dailyHeading, s.saveTo, s.bannerPhone, s.bannerComputer, s.timeStyle, s.lastTaskPath, s.places.idea.tag], ["## ☀️ Karma: Log", "task", "off", "top", "plain", "a.md", "idea"]);
+  assert.deepEqual([s.dailyHeading, s.saveTo, s.bannerPhone, s.bannerComputer, s.lastTaskPath], ["## ☀️ Karma: Log", "task", "off", "top", "a.md"]);
   const junk = parseData({ settings: { places: 5, remind: "x", timeStyle: "toString" }, session: { title: 4 } });
-  assert.deepEqual([junk.session, junk.settings.remind, junk.settings.timeStyle], [null, 10, "code"]);
+  assert.deepEqual([junk.session, junk.settings.remind, junk.settings.saveTo], [null, 10, "both"]);
   // The old default moves to 10 minutes once; what you chose stays, "no reminder" too.
   const remind = (settings: object): number => parseData({ settings, session: null }).settings.remind;
   assert.deepEqual([remind({ remind: 45 }), remind({ remind: 45, remindVersion: 2 }), remind({ remind: 25 }), remind({ remind: 0 })], [10, 45, 25, 0]);
@@ -197,9 +215,12 @@ test("the word focus belongs to Yukti: no command here says it, and old hotkeys 
 });
 
 test("lines without a running line are simply added in order", () => {
-  const f = { heading: "## Log", running: "- 10:00 ▶ gone", done: "- 10:00-10:30 **A** _30 min_", start: "10:00", time: "10:00-10:30", duration: "30 min", order: "oldest" as const };
-  assert.equal(finishLine("## Log\r\n- 09:00 x\r\n- 11:00 y\r\n", f), "## Log\r\n- 09:00 x\r\n- 10:00-10:30 **A** _30 min_\r\n- 11:00 y\r\n");
-  assert.equal(formatLine({ timeStyle: "code", textStyle: "bold", durationStyle: "italic", customFormat: "" }, { time: "10:00", text: "A" }), "- `10:00` **A**");
+  const f = { heading: "## Log", running: "- 10:00 ▶ gone", done: "- 10:00-10:30 · 30m · **A**", start: "10:00", lead: "10:00-10:30 · 30m · ", order: "oldest" as const };
+  assert.equal(finishLine("## Log\r\n- 09:00 x\r\n- 11:00 y\r\n", f), "## Log\r\n- 09:00 x\r\n- 10:00-10:30 · 30m · **A**\r\n- 11:00 y\r\n");
+  assert.equal(formatLine({ time: "10:00", text: "A", minutes: null }), "- 10:00 · **A**");
+  // Started by 2.8 in its own style, reworded by you, stopped by 2.9.
+  const old = { ...f, running: "- `10:00` ▶ **A** _running_ — Why: x" };
+  assert.equal(finishLine("## Log\n- `10:00` ▶ **A, long** _running_ — Why: x\n", old), "## Log\n- 10:00-10:30 · 30m · **A, long** — Why: x\n");
 });
 
 test("the bar's place: an old default moves to the top, a real choice stays", () => {
@@ -215,6 +236,6 @@ test("with [mins:: N] on, finished lines carry the minutes and running ones don'
   assert.equal(/mins::/.test(b.app.text("2026-12-26.md")), false);
   clockAt("13:45");
   await b.stop();
-  assert.match(b.app.text("2026-12-26.md"), /- 13:00-13:45 \[mins:: 45\] \*\*Write\*\* _45 min_ \(\[\[Report\]\]\)/);
-  assert.match(b.app.text("T/Report.md"), /- 2026-12-26 13:00-13:45 \[mins:: 45\] \*\*Write\*\* _45 min_/);
+  assert.match(b.app.text("2026-12-26.md"), /- 13:00-13:45 \[mins:: 45\] \*\*Write\*\* \(\[\[Report\]\]\)/);
+  assert.match(b.app.text("T/Report.md"), /- 2026-12-26 13:00-13:45 \[mins:: 45\] \*\*Write\*\*/);
 });

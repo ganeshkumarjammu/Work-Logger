@@ -26,6 +26,12 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.4.0
+
+- **One look for every line in the daily note:** the time first, then how long, then what: `- 11:20-12:05 · 45m · **[[Goals]]**: Step 1`, `- 06:30 · ✓ 10m · **[[Exercise]]**`, `- 15:10 · ✓ finished · **[[Pay rent]]**`. Day Logger 2.9 writes the same way.
+- Older lines stay as they are. If you correct one in Yukti, it's found and written in the new form.
+- Your totals don't change: they never came from these lines.
+
 ## What's new in 2.3.3
 
 - **Phone: windows stay above the keyboard,** are smaller, and keep their button in sight while you type.

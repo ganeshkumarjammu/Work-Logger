@@ -1,6 +1,6 @@
 # Day Logger (Obsidian plugin)
 
-Write down what your day was made of: what you did, and your ideas, thoughts and lessons. Plain lines in your daily note, with a timer you can pause.
+Write down what your day was made of: what you did, and what you want to remember. Plain lines in your daily note, with a timer you can pause.
 
 *It was called Focus Logger until 1.4.1. Since 2.8 the folder and id are `day-logger` too (before: `focus-logger`). Settings and a running timer are taken over at the first start; switch it on once in Settings → Community plugins, and choose any hotkeys of your own again.*
 
@@ -17,6 +17,19 @@ It works alone, and together with Yukti if you have it.
 Works fully offline. No network calls, no accounts, no analytics, no code loaded from outside; `npm test` checks the built file for all of these. Everything is plain text in your own notes, plus settings in the plugin's `data.json`. Reminders never show what you're working on. **Don't share `data.json`:** it holds your settings and the running timer's name.
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
+
+## What's new in 2.9.0
+
+- **One look for every line, on every device:** the time first, then how long, then what. What you wrote about it goes below, and only when you wrote something:
+  ```
+  - 04:30-04:36 · 6m · **Prayer**
+  	- Why: Gratitude
+  	- Result: Peace
+  - 06:12-06:17 · 5m · **Brushing**
+  - 06:50 · **Came home**
+  ```
+  Older lines stay as they are. The settings for bold, italic and code boxes, and *Your own format*, are gone: they made the same log look different on each device.
+- **Three choices in the Log window, not five:** *Activity* (what you did), *Note* (📝 anything to remember) and *Task* (still to do). An idea or a lesson is a note; add `#idea` if you want to find it again.
 
 ## What's new in 2.8.2
 
@@ -86,7 +99,7 @@ What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDr
 | I want to… | Computer | Phone |
 | --- | --- | --- |
 | Write down something I did | `Ctrl+Alt+L`, type, `Ctrl+Enter` | notebook icon |
-| Write down an idea, thought or lesson | notebook icon, pick the kind | notebook icon |
+| Write down a note, an idea or a lesson | notebook icon, pick *Note* | notebook icon |
 | Time something as I do it | `Ctrl+Alt+F`, then `Enter` | play icon |
 | Time the last task, no window | `Ctrl+Alt+Shift+F` | command *Start the timer on the last task* |
 | Pause, resume, stop | the banner, or the status bar | the banner |
@@ -103,14 +116,14 @@ On a Mac, `Ctrl` is `Cmd` and `Alt` is `Option`. Change keys in Settings → Hot
 In the daily note, in time order:
 
 ```
-- 11:10-11:20 **Call from bank** _10 min_
-- 12:10 💡 **Idea:** weekly summary by script #idea
-- 14:00 **Team meeting** _running_
+- 11:10-11:20 · 10m · **Call from bank**
+- 12:10 · 📝 **Note:** weekly summary by script #idea
+- 14:00 · ▶ running · **Team meeting**
 ```
 
 The line is there from the moment you start, so nothing is lost if Obsidian closes. If you attach a task that has its own note, that note gets a line under *Time log* too. A line you change by hand is never overwritten.
 
-Every place, heading, tag and style is a setting. The daily note follows Periodic Notes, or Obsidian's Daily notes, unless you say otherwise.
+Every place, heading and tag is a setting. The daily note follows Periodic Notes, or Obsidian's Daily notes, unless you say otherwise.
 
 ## Together with Yukti
 

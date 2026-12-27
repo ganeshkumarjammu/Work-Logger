@@ -181,6 +181,8 @@ export interface LogInput extends Where {
   text: string;
   at: Date;
   until: Date | null;
+  /** Ready-made lines under it: why, details. */
+  below?: string;
 }
 
 const LENGTHS = [10, 25, 45, 60] as const;

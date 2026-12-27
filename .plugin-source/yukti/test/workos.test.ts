@@ -120,7 +120,7 @@ const entry = (over: Partial<Entry> = {}): Entry => ({ start: "2026-12-26 11:20"
 test("minutes are written where Work OS counts them, corrected with the line, and never on a running one", () => {
   const live = entry({ end: null, minutes: 0 });
   assert.equal(dailyLine(live), dailyLine({ ...live, mins: false }));
-  assert.equal(dailyLine(entry()), "- 11:20-12:05 [mins:: 45] [[Goals]] › **Step 1** _45 min_");
+  assert.equal(dailyLine(entry()), "- 11:20-12:05 [mins:: 45] **[[Goals]]**: Step 1");
   assert.equal(taskLine(entry()), "- 2026-12-26 11:20 → 12:05 · 45m [mins:: 45] · Step 1");
   const longer = entry({ end: "2026-12-26 12:15", minutes: 55 });
   assert.equal(changeDaily(dailyLine(live), live, entry()).text, dailyLine(entry()));

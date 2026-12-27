@@ -233,7 +233,7 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 /* One row for what it is, on any phone. */
 .is-phone .dl-modal .vk-choices:has(> .vk-sr) .vk-choices-row { flex-wrap: nowrap; }
 .is-phone .dl-modal .vk-choices:has(> .vk-sr) label { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
-/* An idea, a thought or a lesson has one time and no length. */
+/* A note has one time and no length. */
 .vk-form.is-note .dl-long, .vk-form.is-note .vk-time:nth-child(2) { display: none; }
 .vk-form.is-note .vk-times { grid-template-columns: minmax(0, 220px); }
 .vk-form.is-task .dl-log-only, .vk-form:not(.is-task) .dl-task-hint { display: none; }

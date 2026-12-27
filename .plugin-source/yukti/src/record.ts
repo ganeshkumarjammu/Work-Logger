@@ -5,7 +5,7 @@ import { bare, nameOf, stamp, stampMs, whatOf, type FocusSession } from "./diary
 import { runLabel, type FocusRun } from "./focus";
 import type YuktiPlugin from "./main";
 import { cleanFieldText, type Task, type Undo } from "./model";
-import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, linkRitualLine, removeFinished, sortTimes, taskLine, tickInNote, tickRitual, withHeadingOnTop, withRoutineSummary, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
+import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, removeFinished, sortTimes, taskLine, tickInNote, tickRitual, withHeadingOnTop, withRoutineSummary, withSummary, withoutTimeBlock, type Entry, type LineResult } from "./note-log";
 import { formatEst } from "./parse";
 import { routineSummary, type RoutineEntry } from "./practice-log";
 
@@ -57,15 +57,21 @@ export class Recorder {
       mins: this.plugin.settings.minsField,
       kind: o.ritual ? "ritual" : own ? "note" : "inline",
       // A checkbox in the daily note itself doesn't need a link to where you already are.
-      link: o.ritual ? this.routineLink(o.title, day) : file && file.path !== day ? this.app.fileManager.generateMarkdownLink(file, day) : "",
+      link: o.ritual ? this.routineLink(o.title, day) : file && file.path !== day ? this.linkTo(file, day) : "",
     };
+  }
+
+  /** Obsidian writes the whole path when two notes share a name. Then only the name is shown. */
+  private linkTo(file: TFile, from: string, shown?: string): string {
+    const link = this.app.fileManager.generateMarkdownLink(file, from, "", shown);
+    return shown === undefined && link.startsWith("[[") && link.includes("/") ? this.app.fileManager.generateMarkdownLink(file, from, "", file.basename) : link;
   }
 
   /** A routine's name as a link to its own note, or just its name when it has none. */
   private routineLink(name: string, day: string): string {
     const file = this.plugin.ritualNotes.find(name);
     const plain = cleanFieldText(name);
-    return file ? this.app.fileManager.generateMarkdownLink(file, day, "", file.basename === plain ? undefined : plain) : "";
+    return file ? this.linkTo(file, day, file.basename === plain ? undefined : plain) : "";
   }
 
   private running(r: FocusRun): Entry {
@@ -222,7 +228,7 @@ export class Recorder {
 
   private finishedName(t: Task): string {
     const file = this.file(t.path);
-    return t.kind === "note" && file ? this.app.fileManager.generateMarkdownLink(file, dailyPath(this.app, this.plugin.settings, Date.now())) : cleanFieldText(t.title);
+    return t.kind === "note" && file ? this.linkTo(file, dailyPath(this.app, this.plugin.settings, Date.now())) : cleanFieldText(t.title);
   }
 
   finished(t: Task): Undo {
@@ -308,14 +314,6 @@ export class Recorder {
 
       this.tellKept(kept);
     });
-  }
-
-  /** Your words live in the routine's own note; the day only points to them. */
-  linkRitual(name: string, day: string, file: TFile): void {
-    const at = `${day} 12:00`;
-    const link = this.app.fileManager.generateMarkdownLink(file, dailyPath(this.app, this.plugin.settings, stampMs(at)), `#${day}`, "note");
-    const own = this.routineLink(name, dailyPath(this.app, this.plugin.settings, stampMs(at))) || cleanFieldText(name);
-    void this.run("the link to your note", () => this.inDaily(at, false, (text) => linkRitualLine(text, cleanFieldText(name), link, own)));
   }
 
   static sessionOf(r: FocusRun, end: number, minutes: number): FocusSession {

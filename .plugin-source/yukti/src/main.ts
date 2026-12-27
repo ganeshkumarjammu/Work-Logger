@@ -456,7 +456,6 @@ export default class YuktiPlugin extends Plugin {
         await this.focusLog.add(session);
       })
       .then(() => (log && minutes > 0 ? this.logFocus(run, minutes) : undefined))
-      .then(() => (session && run.practice !== null ? this.ritualNotes.relink(run.practice, session.start.slice(0, 10)) : undefined))
       .then(() => this.index.touch())
       .catch((e: unknown) => new Notice(`Could not save ${minutes} min: ${e instanceof Error ? e.message : String(e)}`, 0));
   }
@@ -501,7 +500,6 @@ export default class YuktiPlugin extends Plugin {
     if (to && to.end !== null && rest.some((e) => e.end !== null && e.day === to.day && e.clock === to.clock)) throw new Error("there's already a time with that start. Edit it in the list.");
     if (to) await this.ritualNotes.make(p);
     await this.record.routine(p.name, old, to);
-    if (to) await this.ritualNotes.relink(p.name, to.day);
     this.record.routineSummaries();
     this.index.touch();
   }

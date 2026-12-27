@@ -4,8 +4,8 @@ import { BANNER_PLACES, PHONE_PLACES, PLACE_LABEL } from "../../shared/banner";
 import { dailyPath, templateHeadings } from "../../shared/daily";
 import { colourSettings } from "../../shared/frame";
 import { asHeading } from "../../shared/sections";
-import { DEFAULTS, KINDS, KIND_INFO, PART_STYLES, cleanTag, isStyle, parseSaveTo, type Kind, type Place, type Settings } from "./data";
-import { formatLine, noteLine } from "./lines";
+import { DEFAULTS, KINDS, KIND_INFO, cleanTag, parseSaveTo, type Kind, type Place, type Settings } from "./data";
+import { below, formatLine, noteLine } from "./lines";
 import type DayLoggerPlugin from "./main";
 import { describeTasks } from "./notes";
 
@@ -59,17 +59,12 @@ export class DayLoggerSettings extends PluginSettingTab {
     const draw = (): void => {
       sample.empty();
       const now = plugin.settings;
-      const md = [formatLine(now, { time: "14:30-15:00", text: "Wrote the report", duration: "30 min", minutes: 30, task: "Portfolio site" }), noteLine(now, "idea", "15:10", "weekly summary by script", "", now.places.idea.tag)].join("\n");
+      const md = [formatLine({ time: "14:30-15:00", text: "Wrote the report", minutes: 30, task: "Portfolio site", field: now.minsField }) + below({ why: "It's due on Friday", details: "" }), noteLine("note", "15:10", "weekly summary by script #idea", "", now.places.note.tag)].join("\n");
       void MarkdownRenderer.render(app, md, sample, "", plugin);
     };
     samples.push(draw);
     draw();
-    for (const [key, name, desc] of [["timeStyle", "Time", "Start and end."], ["textStyle", "Text", "What you did."], ["durationStyle", "Length", "How long it took, or “running”."]] as const) {
-      new Setting(look).setName(name).setDesc(desc).addDropdown((d) => d.addOptions(PART_STYLES).setValue(s[key]).onChange((v) => void save({ [key]: isStyle(v) ? v : DEFAULTS[key] })));
-    }
-    text(look, "Your own format", "For activities. Uses {time}, {text}, {duration} and {task}. Leave empty to use the three styles above.", s.customFormat, "{time} **{text}** _{duration}_ ({task})", (v) => ({ customFormat: v }));
-
-    toggle(look, "Also write minutes as [mins:: 45]", "After the time, on activities with a length, so Work OS Logger or a Dataview table can add them up.", s.minsField, (v) => ({ minsField: v }));
+    toggle(look, "Write the length as [mins:: 45]", "In place of “45m”, so Work OS Logger or a Dataview table can add them up.", s.minsField, (v) => ({ minsField: v }));
 
     const colours = this.group("Colours", "The running bar and the windows");
     if (yukti(app)?.colours) new Setting(colours).setName("Running bar and windows").setDesc("Chosen in Yukti's settings, under Colours, so both plugins look the same.");

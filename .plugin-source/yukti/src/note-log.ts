@@ -1,5 +1,5 @@
 import { asHeading, eolOf, findHeading, insertUnderHeading, outsideCode, replaceLine } from "../../shared/sections";
-import { duration } from "../../shared/clock";
+import { RUNNING, SHORT, short, strong, timeFirst } from "../../shared/day-line";
 import { formatEst, minutesOf, TIME_BLOCK } from "./parse";
 
 /** The lines Yukti writes in your own notes. Pure: text in, text out. */
@@ -27,32 +27,33 @@ const minsOf = (e: Entry): string => (e.mins === true && e.end !== null ? `[mins
 /** One already on the line, whatever the setting says now. */
 const MINS = /^ ?\[mins:: \d+\]/;
 
-const RUNNING = "running";
-const DURATION = String.raw`(?:running|\d+ min|\d+h \d{2}m)`;
-
-/** The part of a daily line that says what it was. Used to write a line and to find it again. */
-function dailyBody(e: Entry): string {
-  if (e.kind !== "inline" && e.link) return e.what ? `${e.link} › **${e.what}**` : `**${e.link}**`;
-  return plainBody(e);
-}
-
-/** Without a link. Routines were written like this before 1.26. */
-const plainBody = (e: Entry): string => `**${e.title}${e.what ? ` › ${e.what}` : ""}**`;
+/** A note's name is a bold link; a checkbox's own words are bold when they're short. */
+const bold = (name: string): string => (name.startsWith("[") ? `**${name}**` : strong(name));
+const named = (e: Entry): string => (e.kind !== "inline" && e.link ? `**${e.link}**` : strong(e.title));
+/** What it was: "**[[Goals]]**: Step 1". Used to write a line and to find it again. */
+const core = (e: Entry): string => `${named(e)}${e.what ? `: ${e.what}` : ""}`;
 
 const dailySpan = (e: Entry): string => `${e.start.slice(11)}${e.end ? `-${e.end.slice(11)}` : ""}`;
-const dailyTime = (e: Entry): string => (e.end === null ? RUNNING : duration(e.minutes));
+const lead = (e: Entry): string => timeFirst({ time: dailySpan(e), minutes: e.end === null ? null : e.minutes, running: e.end === null, field: e.mins === true });
 
-/** Between the time and the words. */
-const lead = (e: Entry): string => (e.end === null ? "▶ " : minsOf(e) ? `${minsOf(e)} ` : "");
+/** "- 11:20-12:05 · 45m · **[[Goals]]**: Step 1" */
+export const dailyLine = (e: Entry): string => `- ${lead(e)}${core(e)}${e.kind === "inline" && e.link ? ` (${e.link})` : ""}`;
 
-/** "- 11:20-12:05 [[Goals]] › **Step 1** _45 min_" */
-export function dailyLine(e: Entry): string {
-  const tail = e.kind === "ritual" ? " (routine)" : e.kind === "inline" && e.link ? ` (${e.link})` : "";
-  return `- ${dailySpan(e)} ${lead(e)}${dailyBody(e)} _${dailyTime(e)}_${tail}`;
+const LINK = String.raw`(?:\[\[.*?\]\]|\[.*?\]\(.*?\))`;
+/** Before 2.4: "- 11:20-12:05 [[Goals]] › **Step 1** _45 min_ (routine)". */
+const OLD = /^- (?:\d{2}:\d{2})(?:-\d{2}:\d{2})? (?:\[mins:: \d+\] )?(?:▶ )?(.*?) _(?:running|\d+ min|\d+h \d{2}m)_(?: \((?:ritual|routine)\))?(.*)$/;
+const NEW = new RegExp(String.raw`^- (?:\d{2}:\d{2})(?:-\d{2}:\d{2})?(?: \[mins:: \d+\]| · (?:${RUNNING}|${SHORT}) ·) (.*)$`);
+
+/** What a daily line says after its times, in today's form. */
+function wordsOf(line: string, e: Entry): string {
+  const now = NEW.exec(line)?.[1];
+  const old = now === undefined || line.includes("] ") ? OLD.exec(line) : null;
+  if (!old) return now ?? line;
+  const plain = `**${e.title}${e.what ? ` › ${e.what}` : ""}**`;
+  const said = old[1] ?? "";
+  const body = said === plain ? core({ ...e, link: "" }) : said.replace(new RegExp(`^(${LINK}) › \\*\\*(.*)\\*\\*$`), "**$1**: $2");
+  return `${body}${old[2] ?? ""}`;
 }
-
-/** What identifies a line even when its link was rewritten after a rename. */
-const mark = (e: Entry): string => (e.kind !== "inline" && e.link ? (e.what ? `› **${e.what}**` : e.kind === "ritual" ? "(routine)" : "") : dailyBody(e));
 
 /** "edited" = the line is there but its words are yours now, so it's left alone. */
 export type LineResult = { text: string; result: "changed" | "edited" | "missing" };
@@ -64,50 +65,35 @@ export type LineResult = { text: string; result: "changed" | "edited" | "missing
 export function changeDaily(text: string, from: Entry, to: Entry | null): LineResult {
   const eol = eolOf(text);
   const lines = text.split(/\r?\n/);
-  const head = `- ${dailySpan(from)} ${from.end === null ? "▶ " : ""}`;
-  const same = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.startsWith(head));
-  const older = from.kind === "ritual" && from.link !== "" ? plainBody(from) : null;
-  const hit = same.find(({ l }) => l.includes(mark(from)) || (older !== null && l.includes(older)));
-  if (!hit) return { text, result: same.length > 0 ? "edited" : "missing" };
+  const same = lines.flatMap((l, i) => (l.startsWith(`- ${dailySpan(from)} `) && (from.end !== null || l.includes("▶")) ? [{ i, words: wordsOf(l, from) }] : []));
+  // The link may have been rewritten after a rename, or not have been there yet.
+  const linked = new RegExp(`^\\*\\*(${LINK})\\*\\*`);
+  const bodyIn = (words: string): { body: string; link: string } | null => {
+    const link = from.kind === "inline" ? "" : (linked.exec(words)?.[1] ?? "");
+    const body = core({ ...from, link: from.kind === "inline" ? from.link : link });
+    return words.startsWith(body) ? { body, link } : null;
+  };
+  const hit = same.map((x) => ({ ...x, found: bodyIn(x.words) })).find((x) => x.found !== null);
+  if (!hit?.found) return { text, result: same.length > 0 ? "edited" : "missing" };
   if (to === null) lines.splice(hit.i, 1);
   else {
-    let rest = hit.l.slice(head.length).replace(MINS, "").trimStart();
-    if (older !== null && rest.includes(older)) rest = rest.replace(older, () => dailyBody(to));
-    else if (from.what !== to.what || from.title !== to.title) {
-      const link = /^\*?\*?(\[\[.*?\]\]|\[.*?\]\(.*?\))/.exec(rest)?.[1];
-      const old = dailyBody({ ...from, link: from.kind === "inline" ? from.link : (link ?? from.link) });
-      const now = dailyBody({ ...to, link: to.kind === "inline" ? to.link : (link ?? to.link) });
-      rest = rest.replace(old, () => now);
-    }
-    rest = rest.replace(new RegExp(` _${DURATION}_`), () => ` _${dailyTime(to)}_`);
-    lines[hit.i] = `- ${dailySpan(to)} ${lead(to)}${rest}`;
+    const link = to.kind !== "inline" && hit.found.link !== "" && to.title === from.title ? hit.found.link : to.link;
+    lines[hit.i] = `- ${lead(to)}${core({ ...to, link })}${hit.words.slice(hit.found.body.length)}`;
   }
   return { text: lines.join(eol), result: "changed" };
 }
 
-/** "- 15:10 ✓ [[Pay rent]] finished" */
-export const finishedLine = (clock: string, name: string): string => `- ${clock} ✓ ${name} finished`;
+/** "- 15:10 · ✓ finished · **[[Pay rent]]**" */
+export const finishedLine = (clock: string, name: string): string => `- ${clock} · ✓ finished · ${bold(name)}`;
 
 /** Takes a "finished" line out again, when the task is reopened the same day. */
 export function removeFinished(text: string, name: string): string {
-  const line = text.split(/\r?\n/).find((l) => /^- \d{2}:\d{2} ✓ /.test(l) && l.trimEnd().endsWith(`✓ ${name} finished`));
+  const line = text.split(/\r?\n/).find((l) => (/^- \d{2}:\d{2} · ✓ /.test(l) && l.trimEnd().endsWith(`✓ finished · ${bold(name)}`)) || (/^- \d{2}:\d{2} ✓ /.test(l) && l.trimEnd().endsWith(`✓ ${name} finished`)));
   return line === undefined ? text : (replaceLine(text, line, null) ?? text);
 }
 
-/** "- 06:30 ✓ [[Exercise]] _10 min_ (routine)": done, but not timed. `who` is the link to its note, or its name. */
-export const tickedLine = (clock: string, who: string, minutes: number): string => `- ${clock ? `${clock} ` : ""}✓ ${who} _${duration(minutes)}_ (routine)`;
-
-/** A routine's line may end with a link to what you wrote about it. */
-/** "ritual" is what versions before 1.22 wrote. */
-const RITUAL_END = /\((?:ritual|routine)\)( · .*)?\s*$/;
-
-/** Adds that link to the routine's last line of the day, once. No line yet: nothing changes. */
-export function linkRitualLine(text: string, name: string, link: string, own = name): string {
-  const mine = text.split(/\r?\n/).filter((l) => /^- (?:\d{2}:\d{2}|✓)/.test(l) && RITUAL_END.test(l) && [`✓ ${name} _`, `**${name}**`, `**${name} › `, `✓ ${own} _`, `**${own}**`, `${own} › `].some((x) => l.includes(x)));
-  const last = mine[mine.length - 1];
-  if (last === undefined || mine.some((l) => RITUAL_END.exec(l)?.[1] !== undefined)) return text;
-  return replaceLine(text, last, `${last.trimEnd()} · ${link}`) ?? text;
-}
+/** "- 06:30 · ✓ 10m · **[[Exercise]]**": done, but not timed. `who` is the link to its note, or its name. */
+export const tickedLine = (clock: string, who: string, minutes: number): string => `- ${clock ? `${clock} · ` : ""}✓ ${short(minutes)} · ${bold(who)}`;
 
 /** Your words under the day's own heading, newest day first. More words on the same day go below the earlier ones. */
 export function withDayNote(text: string, heading: string, day: string, words: string): string {
@@ -142,21 +128,29 @@ export function withDayNote(text: string, heading: string, day: string, words: s
 }
 
 /** The time is left out for a day you add later and don't remember it. */
-const TICK = /^- (?:(\d{2}:\d{2}) )?✓ /;
+const TICK = new RegExp(`^- (?:(\\d{2}:\\d{2}) · )?✓ ${SHORT} · (.*)$`);
+/** Before 2.4: "- 06:30 ✓ [[Exercise]] _10 min_ (routine)", or "(ritual)" before 1.22. */
+const OLD_TICK = /^- (?:(\d{2}:\d{2}) )?✓ (.*) _[^_]+_ \((?:ritual|routine)\)(.*)$/;
 
 /** One line per routine a day: the old one goes, the new one comes. `minutes` 0 only removes it. */
 export function tickRitual(text: string, heading: string, clock: string, name: string, minutes: number, own = name): string {
-  const old = text.split(/\r?\n/).find((l) => TICK.test(l) && (l.includes(`✓ ${name} _`) || l.includes(`✓ ${own} _`)) && RITUAL_END.test(l));
-  if (old !== undefined && minutes > 0) return replaceLine(text, old, tickedLine(TICK.exec(old)?.[1] ?? "", own, minutes) + (RITUAL_END.exec(old)?.[1] ?? "")) ?? text;
-  const base = old === undefined ? text : (replaceLine(text, old, null) ?? text);
+  const read = (l: string): { l: string; clock: string; rest: string } | null => {
+    const now = TICK.exec(l);
+    const who = now ? [name, own].map(bold).find((n) => now[2]?.startsWith(n)) : undefined;
+    if (now && who !== undefined) return { l, clock: now[1] ?? "", rest: (now[2] ?? "").slice(who.length) };
+    const old = OLD_TICK.exec(l);
+    return old && [name, own].includes(old[2] ?? "") ? { l, clock: old[1] ?? "", rest: old[3] ?? "" } : null;
+  };
+  const mine = text.split(/\r?\n/).map(read).find((x) => x !== null);
+  if (mine && minutes > 0) return replaceLine(text, mine.l, tickedLine(mine.clock, own, minutes) + mine.rest) ?? text;
+  const base = mine ? (replaceLine(text, mine.l, null) ?? text) : text;
   return minutes > 0 ? insertUnderHeading(base, heading, tickedLine(clock, own, minutes)) : base;
 }
 
 // ---------- inside the task's own note ----------
 
-const LENGTH = String.raw`(?:\d+h(?: \d+m)?|\d+m)`;
-const NOTE_TICK = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) (?:(\d{2}:\d{2}) )?✓ (${LENGTH})(?: ·)?\s*(.*)$`);
-const NOTE_TIME = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) → ((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}) · (${LENGTH})(?: \[mins:: \d+\])?(?: ·)?\s*(.*)$`);
+const NOTE_TICK = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) (?:(\d{2}:\d{2}) )?✓ (${SHORT})(?: ·)?\s*(.*)$`);
+const NOTE_TIME = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) → ((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}) · (${SHORT})(?: \[mins:: \d+\])?(?: ·)?\s*(.*)$`);
 
 /**
  * In a routine's own note: "- 2026-12-26 06:30 ✓ 10m", one a day, for a day it was ticked and not timed. 0 takes it out.
@@ -167,7 +161,7 @@ export function tickInNote(text: string, heading: string, day: string, clock: st
   const line = (at: string, rest: string): string => `- ${day} ${at ? `${at} ` : ""}✓ ${formatEst(minutes)}${rest}`;
   const own = words === undefined ? null : words ? ` · ${words}` : "";
   if (old !== undefined) {
-    const kept = old.replace(new RegExp(String.raw`^- \S+ (?:\d{2}:\d{2} )?✓ ${LENGTH}`), "");
+    const kept = old.replace(new RegExp(String.raw`^- \S+ (?:\d{2}:\d{2} )?✓ ${SHORT}`), "");
     return replaceLine(text, old, minutes > 0 ? line(NOTE_TICK.exec(old)?.[2] ?? "", own ?? kept) : null) ?? text;
   }
   if (minutes <= 0) return text;

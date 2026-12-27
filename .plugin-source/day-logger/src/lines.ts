@@ -1,100 +1,70 @@
-import { eolOf, insertUnderHeading, replaceLine, type LogOrder } from "../../shared/sections";
-import { KIND_INFO, type Kind, type PartStyle, type Settings } from "./data";
+import { strong, timeFirst } from "../../shared/day-line";
+import { eolOf, insertUnderHeading, type LogOrder } from "../../shared/sections";
+import { KIND_INFO, type Kind } from "./data";
 
 /** The lines Day Logger writes. Pure: text in, text out. */
-
-const WRAP: Record<PartStyle, (s: string) => string> = {
-  plain: (s) => s,
-  bold: (s) => `**${s}**`,
-  italic: (s) => `_${s}_`,
-  code: (s) => `\`${s.replace(/`/g, "'")}\``,
-  highlight: (s) => `==${s}==`,
-};
-const styled = (style: PartStyle, s: string): string => (s ? WRAP[style](s) : s);
-
-export type LineStyle = Pick<Settings, "timeStyle" | "textStyle" | "durationStyle" | "customFormat"> & Partial<Pick<Settings, "minsField">>;
 
 export interface Parts {
   time: string;
   text: string;
-  duration?: string;
-  /** The same length as a number. Left out while the timer runs. */
-  minutes?: number;
+  /** null = one moment. */
+  minutes: number | null;
   /** Ready-made links. */
   task?: string;
   running?: boolean;
+  /** Write the length as "[mins:: 45]". */
+  field?: boolean;
 }
 
-/** Your own format wins over the three styles. Empty parts vanish along with their brackets. */
-export function formatLine(s: LineStyle, p: Parts): string {
-  const custom = s.customFormat.trim();
-  const mins = s.minsField === true && p.minutes !== undefined ? ` [mins:: ${p.minutes}]` : "";
-  if (!custom) {
-    const dur = p.duration ? ` ${styled(s.durationStyle, p.duration)}` : "";
-    return `- ${styled(s.timeStyle, p.time)}${mins} ${p.running ? "▶ " : ""}${styled(s.textStyle, p.text)}${dur}${p.task ? ` (${p.task})` : ""}`;
-  }
-  const values: Record<string, string> = { time: p.time, text: p.text, duration: p.duration ?? "", task: p.task ?? "" };
-  const body = custom
-    .replace(/\{(time|text|duration|task)\}/g, (_m, k: string) => values[k] ?? "")
-    .replace(/\(\s*\)|\[\s*\]|``|\*\*\*\*|(?<![\w])__(?![\w])|====/g, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .trim();
-  return `${/^[-*+]\s/.test(body) ? body : `- ${body}`}${mins}`;
-}
+/** "- 12:10-12:40 · 30m · **Wrote the report** ([[Portfolio]])" */
+export const formatLine = (p: Parts): string => `- ${timeFirst(p)}${strong(p.text)}${p.task ? ` (${p.task})` : ""}`;
 
-/** "- 12:10 💡 **Idea:** weekly summary by script #idea" */
-export function noteLine(s: LineStyle, kind: Exclude<Kind, "activity">, time: string, text: string, task: string, tag: string): string {
+/** "- 12:10 · 📝 **Note:** weekly summary by script #idea" */
+export function noteLine(kind: Exclude<Kind, "activity">, time: string, text: string, task: string, tag: string): string {
   const { mark, label } = KIND_INFO[kind];
-  return `- ${styled(s.timeStyle, time)} ${mark} **${label}:** ${text}${task ? ` (${task})` : ""}${tag ? ` #${tag}` : ""}`;
+  return `- ${timeFirst({ time, minutes: null })}${mark} **${label}:** ${text}${task ? ` (${task})` : ""}${tag ? ` #${tag}` : ""}`;
 }
 
 export const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ");
 
-/** "Why: calm mind. Bring the book": the purpose and your notes, as one. */
-export const saidOf = (s: { why: string; details: string }): string => [s.why ? `Why: ${oneLine(s.why)}` : "", oneLine(s.details)].filter((x) => x !== "").join(". ");
-
-/** " — details ✔ outcome", any part may be empty. */
-export function notes(details: string, outcome = ""): string {
-  const parts = [oneLine(details), outcome ? `✔ ${oneLine(outcome)}` : ""].filter((p) => p !== "");
-  return parts.length > 0 ? ` — ${parts.join(" ")}` : "";
-}
+/** What you wrote about it, each on its own line below. Nothing written = nothing there. */
+export const below = (s: { why: string; details: string }, result = ""): string =>
+  ([["Why", s.why], ["Details", s.details], ["Result", result]] as const).filter(([, x]) => x && x.trim() !== "").map(([k, x]) => `\n\t- ${k}: ${oneLine(x)}`).join("");
 
 export interface Finish {
   heading: string;
-  /** The running line, word for word. */
+  /** The running line, with what's below it, word for word. */
   running: string | null;
+  /** The new one, with what's below it. */
   done: string;
   /** When it began: "10:00", or with its date in a task note. */
   start: string;
-  /** What the new line shows: "10:00-10:45". */
-  time: string;
-  duration: string;
+  /** How the new line begins: "10:00-10:45 · 45m · ". */
+  lead: string;
   order: LogOrder;
-  /** Only corrected; it goes on running. */
-  still?: boolean;
 }
 
-/** Completes a running line. Words you added or changed stay; only the time and the length are filled in. */
+/** Completes a running line, or corrects it. Words you added or changed stay, on the line and below it. */
 export function finishLine(data: string, f: Finish): string {
-  const { running } = f;
-  if (running !== null) {
-    const was = /(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}/.exec(running)?.[0] ?? f.start;
-    const same = replaceLine(data, running, f.done);
-    // The start was corrected: take the line out and put it where it now belongs.
-    if (same !== null) return was === f.start ? same : insertUnderHeading(replaceLine(data, running, null) ?? data, f.heading, f.done, f.order);
-    const eol = eolOf(data);
-    const lines = data.split(/\r?\n/);
-    const longer = lines.findIndex((l) => l.startsWith(running));
-    if (longer >= 0) {
-      lines[longer] = f.done + (lines[longer] ?? "").slice(running.length);
-      return lines.join(eol);
-    }
-    const mine = lines.findIndex((l) => l.includes("▶") && l.includes("running") && l.includes(was));
-    if (mine >= 0) {
-      const timed = (lines[mine] ?? "").replace(was, () => f.time);
-      lines[mine] = f.still ? timed : timed.replace(/▶ ?/, "").replace("running", () => f.duration);
-      return lines.join(eol);
-    }
-  }
-  return insertUnderHeading(data, f.heading, f.done, f.order);
+  if (f.running === null) return insertUnderHeading(data, f.heading, f.done, f.order);
+  const lines = data.split(/\r?\n/);
+  const [head = "", ...kids] = f.running.split("\n");
+  const [done = "", ...fresh] = f.done.split("\n");
+  const was = /(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}/.exec(head)?.[0] ?? f.start;
+  // Reworded by you, also when it was written by a version before 2.9.
+  const opening = new RegExp(`^- [\`*_=]{0,2}${was}[\`*_=]{0,2} (?:· ▶ running · |▶ )`);
+  const same = lines.findIndex((l) => l.trimEnd() === head.trimEnd());
+  const longer = same >= 0 ? same : lines.findIndex((l) => l.startsWith(head));
+  const at = longer >= 0 ? longer : lines.findIndex((l) => opening.test(l));
+  if (at < 0) return insertUnderHeading(data, f.heading, f.done, f.order);
+  const old = lines[at] ?? "";
+  const line = same >= 0 ? done : longer >= 0 ? done + old.slice(head.length) : `- ${f.lead}${old.replace(opening, "").replace(/ ([`*_=]{0,2})running\1(?=\s|$)/, "")}`;
+  let end = at + 1;
+  while (end < lines.length && /^\s+\S/.test(lines[end] ?? "")) end++;
+  const mine = lines.slice(at + 1, end);
+  const block = [line, ...mine, ...fresh.filter((k) => !kids.includes(k) && !mine.includes(k))];
+  lines.splice(at, end - at, ...(was === f.start ? block : []));
+  const text = lines.join(eolOf(data));
+  // The start was corrected, so it goes where it now belongs.
+  return was === f.start ? text : insertUnderHeading(text, f.heading, block.join("\n"), f.order);
 }

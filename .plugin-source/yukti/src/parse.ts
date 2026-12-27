@@ -1,3 +1,4 @@
+import { short } from "../../shared/day-line";
 import { PRIORITIES, STATUSES, cleanFieldText, type Priority, type StatusKey, type TaskPatch } from "./model";
 
 /** `- [ ] x`, `* [/] x`, `1. [!] x`, and the same inside callouts/quotes (`> - [ ] x`). */
@@ -147,12 +148,7 @@ export const formatTaskTime = (t: { estMinutes: number | null; estDays: number |
 /** "1h 5m" back to minutes. */
 export const minutesOf = (s: string): number => Number(/(\d+)h/.exec(s)?.[1] ?? 0) * 60 + Number(/(\d+)m/.exec(s)?.[1] ?? 0);
 
-export function formatEst(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
-}
+export const formatEst = short;
 
 /** Human title: no checkbox, fields, date emojis, priority markers or block ids; links shown as text. */
 export function cleanTitle(raw: string): string {

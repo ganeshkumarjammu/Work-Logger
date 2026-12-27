@@ -16,7 +16,8 @@ import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parse
 
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
-import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { strong } from "../../shared/day-line";
 import { ROUTINE_TEMPLATE, lastAnswer, noteWords, withTemplate } from "../src/skill";
 import { activeStep, openSteps } from "../src/model";
 
@@ -320,8 +321,8 @@ test("past midnight, both dates show; steps count for their task", () => {
 
 test("lines written when routines were called rituals still work", () => {
   const old = "## Log\n- 06:30 ✓ Exercise _10 min_ (ritual)\n";
-  assert.equal(tickRitual(old, "## Log", "07:00", "Exercise", 45), "## Log\n- 06:30 ✓ Exercise _45 min_ (routine)\n");
-  assert.equal(linkRitualLine(old, "Exercise", "[[E|note]]").includes("(ritual) · [[E|note]]"), true);
+  assert.equal(tickRitual(old, "## Log", "07:00", "Exercise", 45), "## Log\n- 06:30 · ✓ 45m · **Exercise**\n");
+  assert.equal(tickRitual("## Log\n- 06:30 ✓ [[Exercise]] _10 min_ (routine) · [[E|note]]\n", "## Log", "07:00", "Exercise", 45, "[[Exercise]]"), "## Log\n- 06:30 · ✓ 45m · **[[Exercise]]** · [[E|note]]\n");
   const s = focus({ name: "Exercise", ritual: true, note: null });
   assert.deepEqual(parseFocusLog(formatFocus(s).replace(" · routine", " · ritual")), [s]);
   assert.equal(formatFocus(s).includes(" · routine"), true);
@@ -374,8 +375,8 @@ test("a routine's name links to its note in the daily note, and lines from befor
   const e = (over: Partial<Entry> = {}): Entry => ({ start: "2026-12-26 16:11", end: null, minutes: 0, what: "Check balances", title: "Finance", link: "[[Finance]]", kind: "ritual", ...over });
   const done = { end: "2026-12-26 16:31", minutes: 20 };
   const head = "## Log\n";
-  assert.equal(dailyLine(e(done)), "- 16:11-16:31 [[Finance]] › **Check balances** _20 min_ (routine)");
-  assert.equal(dailyLine(e({ ...done, what: "" })), "- 16:11-16:31 **[[Finance]]** _20 min_ (routine)");
+  assert.equal(dailyLine(e(done)), "- 16:11-16:31 · 20m · **[[Finance]]**: Check balances");
+  assert.equal(dailyLine(e({ ...done, what: "" })), "- 16:11-16:31 · 20m · **[[Finance]]**");
   for (const what of ["Check balances", ""]) {
     const [a, b] = [e({ what }), e({ what, ...done })];
     const want = { text: `${head}${dailyLine(b)} my words\n`, result: "changed" };
@@ -387,10 +388,9 @@ test("a routine's name links to its note in the daily note, and lines from befor
   // Said only at the end what was done.
   assert.equal(changeDaily(head + dailyLine(e({ what: "" })), e({ what: "" }), e()).text, head + dailyLine(e()));
   const tick = tickRitual(head, "## Log", "06:30", "Walk", 10, "[[Walk]]");
-  assert.equal(tick, "## Log\n- 06:30 ✓ [[Walk]] _10 min_ (routine)\n");
+  assert.equal(tick, "## Log\n- 06:30 · ✓ 10m · **[[Walk]]**\n");
   assert.equal(tickRitual(tick, "## Log", "07:00", "Walk", 0, "[[Walk]]"), head);
-  assert.equal(tickRitual(tickRitual(head, "## Log", "06:30", "Walk", 10), "## Log", "07:00", "Walk", 20, "[[Walk]]"), tick.replace("10 min", "20 min"));
-  for (const l of [tick, head + dailyLine(e({ ...done, title: "Walk", link: "[[Walk]]" })), head + dailyLine(e({ ...done, what: "", title: "Walk", link: "[[Walk]]" }))]) assert.ok(linkRitualLine(l, "Walk", "[[Walk#d|note]]", "[[Walk]]").trimEnd().endsWith("(routine) · [[Walk#d|note]]"), l);
+  assert.equal(tickRitual(tickRitual(head, "## Log", "06:30", "Walk", 10), "## Log", "07:00", "Walk", 20, "[[Walk]]"), tick.replace("10m", "20m"));
 });
 
 test("a routine's times are read back with their words, and one can be taken out", () => {
@@ -423,8 +423,7 @@ test("a forgotten day is added without a time, in its place, and taken out again
   const mixed = "- 2026-12-18 ✓ 5m\n- 2026-12-24 18:00 → 18:20 · 20m\n- 2026-12-26 07:00 → now\nmine\n- 2026-12-24 ✓ 5m\n- 2026-12-25 06:00 ✓ 5m\n  - detail";
   assert.equal(sortTimes(mixed), "- 2026-12-26 07:00 → now\n- 2026-12-24 18:00 → 18:20 · 20m\n- 2026-12-18 ✓ 5m\nmine\n- 2026-12-25 06:00 ✓ 5m\n- 2026-12-24 ✓ 5m\n  - detail");
   const day = tickRitual("## Log\n- 09:00-09:10 **Tea** _10 min_\n", "## Log", "", "Walk", 20, "[[Walk]]");
-  assert.ok(day.endsWith("_10 min_\n- ✓ [[Walk]] _20 min_ (routine)\n"));
-  assert.ok(linkRitualLine(day, "Walk", "[[W|note]]", "[[Walk]]").includes("(routine) · [[W|note]]"));
+  assert.ok(day.endsWith("_10 min_\n- ✓ 20m · **[[Walk]]**\n"));
   assert.equal(tickRitual(day, "## Log", "", "Walk", 0, "[[Walk]]"), "## Log\n- 09:00-09:10 **Tea** _10 min_\n");
 });
 
@@ -545,19 +544,38 @@ const entry = (over: Partial<Entry> = {}): Entry => ({ start: `${TODAY} 11:20`, 
 
 test("a daily line starts running and is completed in place, keeping what you added", () => {
   const live = entry({ end: null, minutes: 0 });
-  assert.equal(dailyLine(live), "- 11:20 ▶ [[Goals]] › **Step 1: free hours** _running_");
-  assert.equal(dailyLine(entry()), "- 11:20-12:05 [[Goals]] › **Step 1: free hours** _45 min_");
-  assert.equal(dailyLine(entry({ what: "" })), "- 11:20-12:05 **[[Goals]]** _45 min_");
-  assert.equal(dailyLine(entry({ kind: "inline", title: "Call bank", what: "", link: "[[Inbox]]" })), "- 11:20-12:05 **Call bank** _45 min_ ([[Inbox]])");
+  assert.equal(dailyLine(live), "- 11:20 · ▶ running · **[[Goals]]**: Step 1: free hours");
+  assert.equal(dailyLine(entry()), "- 11:20-12:05 · 45m · **[[Goals]]**: Step 1: free hours");
+  assert.equal(dailyLine(entry({ what: "" })), "- 11:20-12:05 · 45m · **[[Goals]]**");
+  assert.equal(dailyLine(entry({ kind: "inline", title: "Call bank", what: "", link: "[[Inbox]]" })), "- 11:20-12:05 · 45m · **Call bank** ([[Inbox]])");
   const note = `# Day\r\n\r\n## ☀️ Karma: Log\r\n${dailyLine(live)} phone rang\r\n\r\n## Next\r\n`;
   const done = changeDaily(note, live, entry());
   assert.equal(done.result, "changed");
   assert.equal(done.text, note.replace(`${dailyLine(live)}`, dailyLine(entry())));
-  assert.equal(changeDaily(done.text, entry(), entry({ what: "Counted" })).text.includes("[[Goals]] › **Counted** _45 min_ phone rang"), true);
+  assert.equal(changeDaily(done.text, entry(), entry({ what: "Counted" })).text.includes("45m · **[[Goals]]**: Counted phone rang"), true);
   // Renamed note: Obsidian rewrote the link, the line is still ours.
   const renamed = done.text.replace("[[Goals]]", "[[Goals 2027]]");
-  assert.match(changeDaily(renamed, entry(), entry({ end: `${TODAY} 12:15`, minutes: 55 })).text, /11:20-12:15 \[\[Goals 2027\]\] › \*\*Step 1: free hours\*\* _55 min_/);
+  assert.match(changeDaily(renamed, entry(), entry({ end: `${TODAY} 12:15`, minutes: 55 })).text, /11:20-12:15 · 55m · \*\*\[\[Goals 2027\]\]\*\*: Step 1: free hours phone rang/);
   assert.equal(changeDaily(done.text, entry(), null).text, note.replace(`${dailyLine(live)} phone rang\r\n`, ""));
+});
+
+test("a line written before 2.4 is corrected into today's form, and keeps your words", () => {
+  const to = (over: Partial<Entry> = {}): Entry => entry({ end: `${TODAY} 12:15`, minutes: 55, ...over });
+  for (const [old, e, want] of [
+    ["- 11:20-12:05 [[Goals]] › **Step 1: free hours** _45 min_ rang", {}, "- 11:20-12:15 · 55m · **[[Goals]]**: Step 1: free hours rang"],
+    ["- 11:20-12:05 [mins:: 45] [[Goals]] › **Step 1: free hours** _45 min_", { mins: true }, "- 11:20-12:15 [mins:: 55] **[[Goals]]**: Step 1: free hours"],
+    ["- 11:20-12:05 **Call bank › Ask** _45 min_ ([[Inbox]])", { kind: "inline", title: "Call bank", what: "Ask", link: "[[Inbox]]" }, "- 11:20-12:15 · 55m · **Call bank**: Ask ([[Inbox]])"],
+    ["- 11:20-12:05 **[[Goals]]** _45 min_ (routine) · [[Goals#d|note]]", { kind: "ritual", what: "" }, "- 11:20-12:15 · 55m · **[[Goals]]** · [[Goals#d|note]]"],
+  ] as [string, Partial<Entry>, string][]) {
+    assert.deepEqual(changeDaily(old, entry(e), to(e)), { text: want, result: "changed" });
+    assert.equal(changeDaily(old, entry(e), null).text, "");
+    const again = changeDaily(want, to(e), entry(e));
+    assert.equal(changeDaily(again.text, entry(e), to(e)).text, want);
+  }
+  const live = entry({ end: null, minutes: 0 });
+  assert.equal(changeDaily("- 11:20 ▶ [[Goals]] › **Step 1: free hours** _running_", live, entry()).text, dailyLine(entry()));
+  // A moment you logged at the same minute isn't the running line.
+  assert.equal(changeDaily("- 11:20 · **Tea**", live, entry()).result, "missing");
 });
 
 test("a line you reworded is left alone; a deleted one is reported missing", () => {
@@ -579,6 +597,13 @@ test("a task line: running, finished with what got done, corrected, past midnigh
   // Nothing said at the start, said at the end.
   const blank = entry({ end: null, minutes: 0, what: "" });
   assert.equal(changeTask(taskLine(blank), blank, entry()).text, taskLine(entry()));
+});
+
+test("what's below a line goes along with it, and the next line comes after it", () => {
+  const log = insertUnderHeading("## Log\r\n- 09:00 · **A**\r\n\t- Why: x\r\n- 12:00 · **C**\r\n", "## Log", "- 10:00 · **B**\n\t- Why: y\n\t- Result: z");
+  assert.equal(log, "## Log\r\n- 09:00 · **A**\r\n\t- Why: x\r\n- 10:00 · **B**\r\n\t- Why: y\r\n\t- Result: z\r\n- 12:00 · **C**\r\n");
+  assert.ok(insertUnderHeading(log, "## Log", "- 13:00 · **D**").endsWith("**C**\r\n- 13:00 · **D**\r\n"));
+  assert.equal(strong("a".repeat(61)), "a".repeat(61));
 });
 
 test("lines go under the right heading in time order; a missing heading is added", () => {
@@ -611,11 +636,12 @@ test("the old time block turns into lines, newest first, and nothing else moves"
 test("finished tasks and ticked rituals: one line, and it goes when undone", () => {
   const day = "## Log\n- 08:00-08:10 **A** _10 min_\n";
   const with1 = insertUnderHeading(day, "## Log", finishedLine("15:10", "[[Pay rent]]"));
-  assert.equal(with1, `${day}- 15:10 ✓ [[Pay rent]] finished\n`);
+  assert.equal(with1, `${day}- 15:10 · ✓ finished · **[[Pay rent]]**\n`);
   assert.equal(removeFinished(with1, "[[Pay rent]]"), day);
+  assert.equal(removeFinished(`${day}- 15:10 ✓ [[Pay rent]] finished\n`, "[[Pay rent]]"), day);
   const r1 = tickRitual(day, "## Log", "06:30", "Exercise", 10);
-  assert.equal(r1, "## Log\n- 06:30 ✓ Exercise _10 min_ (routine)\n- 08:00-08:10 **A** _10 min_\n");
-  assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 45), r1.replace("10 min_ (routine)", "45 min_ (routine)"));
+  assert.equal(r1, "## Log\n- 06:30 · ✓ 10m · **Exercise**\n- 08:00-08:10 **A** _10 min_\n");
+  assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 45), r1.replace("✓ 10m", "✓ 45m"));
   assert.equal(tickRitual(r1, "## Log", "07:00", "Exercise", 0), day);
 });
 
@@ -666,7 +692,7 @@ test("a linked project leaves nothing in the title, and dates change without los
   assert.deepEqual(datesPatch(t, "2026-12-27", "2026-12-28"), { status: "open", scheduled: "2026-12-27" });
 });
 
-test("ritual notes: a heading a day, newest first, and one link in the daily note", () => {
+test("ritual notes: a heading a day, newest first", () => {
   const n0 = "# Breathing\n\n**Why:** calm\n\n## Notes\n";
   const n1 = withDayNote(n0, "## Notes", "2026-12-26", "Counted to 20\nCold room");
   assert.equal(n1, "# Breathing\n\n**Why:** calm\n\n## Notes\n\n### 2026-12-26\n\nCounted to 20\nCold room\n");
@@ -678,13 +704,6 @@ test("ritual notes: a heading a day, newest first, and one link in the daily not
   assert.ok(withDayNote("mine", "## Notes", "2026-12-26", "x").startsWith("mine\n\n## Notes\n\n### 2026-12-26"));
   assert.equal(withDayNote(n0.replace(/\n/g, "\r\n"), "## Notes", "2026-12-26", "a\nb").replace(/\r\n/g, "").includes("\n"), false);
 
-  const day = tickRitual("## Log\n", "## Log", "06:30", "Breathing", 10);
-  const linked = linkRitualLine(day, "Breathing", "[[Breathing#2026-12-26|note]]");
-  assert.ok(linked.includes("_10 min_ (routine) · [[Breathing#2026-12-26|note]]"));
-  assert.equal(linkRitualLine(linked, "Breathing", "[[x]]"), linked);
-  assert.equal(linkRitualLine(day, "Breath", "[[x]]"), day);
-  assert.ok(tickRitual(linked, "## Log", "07:00", "Breathing", 45).includes("- 06:30 ✓ Breathing _45 min_ (routine) · [[Breathing#2026-12-26|note]]"));
-  assert.equal(tickRitual(linked, "## Log", "07:00", "Breathing", 0).includes("Breathing"), false);
 });
 
 test("a number of times on any days: only a week or month that ends short is missed", () => {
