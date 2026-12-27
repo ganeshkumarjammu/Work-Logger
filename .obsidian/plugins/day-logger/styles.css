@@ -163,6 +163,19 @@ body.is-phone:has(.modal-container) > .vk-banner { visibility: hidden; }
 .is-mobile .vk-form button.vk-text-btn { min-height: 36px; padding: 0 8px; }
 .is-mobile .vk-check { min-height: 44px; }
 .is-mobile .vk-actions button { flex: 1 1 auto; }
+/* Phone windows end where the keyboard begins, are only as tall as they need to be, and keep their button in sight. */
+.is-phone .modal-container:has(.vk-box) { bottom: var(--keyboard-height, 0px); }
+.is-phone .modal:has(.vk-box) { height: auto; min-height: 0; max-height: calc(100% - var(--safe-area-inset-top, 0px) - 12px); }
+.is-phone .modal:has(.vk-box) .modal-header { padding: 10px var(--size-4-4) 0; }
+.is-phone .modal:has(.vk-box) .modal-content { min-height: 0; padding: var(--size-4-2) 10px 0; }
+.is-phone .modal .vk-box { gap: var(--size-4-2); padding-block: 10px; }
+.is-phone .vk-field :is(input, textarea) { scroll-margin: 28px 0 72px; }
+.is-phone .vk-form textarea { field-sizing: content; min-height: 52px; max-height: 8em; resize: none; }
+.is-phone .modal:has(.vk-box) :is(.vk-form > .vk-actions, .th-quick > button[type="submit"]) { position: sticky; bottom: 0; z-index: 1; }
+.is-phone .modal:has(.vk-box) .vk-form > .vk-actions { margin-inline: -10px; padding: 0 10px 10px; background: color-mix(in srgb, var(--vk-frame) 26%, var(--background-primary)); }
+.is-phone.theme-dark .modal:has(.vk-box) .vk-form > .vk-actions { background: color-mix(in srgb, var(--vk-frame) 21%, var(--vk-base)); }
+.is-phone .modal .th-quick { padding-bottom: 10px; }
+.vk-form .vk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 900px) { .workspace-split > .vk-banner .vk-banner-label { display: none; } }
 @media (max-width: 700px) { .workspace-split > .vk-banner .vk-banner-times { display: none; } }
 @media (prefers-reduced-motion: reduce) { .vk-more summary::before { transition: none; } }
@@ -217,6 +230,9 @@ body.theme-dark .modal .vk-time-box input[type="text"] { background: none; }
 .vk-form .dl-lengths button { min-height: 32px; height: auto; padding: 0 var(--size-4-3); border: 0; box-shadow: none; background: var(--background-modifier-hover); }
 .vk-form .dl-lengths button:hover { background: var(--background-modifier-active-hover); }
 .is-mobile .vk-form .dl-lengths button { min-height: 44px; flex: 1; }
+/* One row for what it is, on any phone. */
+.is-phone .dl-modal .vk-choices:has(> .vk-sr) .vk-choices-row { flex-wrap: nowrap; }
+.is-phone .dl-modal .vk-choices:has(> .vk-sr) label { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
 /* An idea, a thought or a lesson has one time and no length. */
 .vk-form.is-note .dl-long, .vk-form.is-note .vk-time:nth-child(2) { display: none; }
 .vk-form.is-note .vk-times { grid-template-columns: minmax(0, 220px); }

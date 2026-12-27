@@ -26,6 +26,10 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.3.3
+
+- **Phone: windows stay above the keyboard,** are smaller, and keep their button in sight while you type.
+
 ## What's new in 2.3.2
 
 - **A routine starts with no reminder.** You can still pick one each time you start, or change the usual choice in Settings → *Remind me during a routine every … minutes*. Tasks keep their own reminder.

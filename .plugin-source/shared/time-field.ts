@@ -79,9 +79,9 @@ export function timeField(parent: HTMLElement, o: { label: string; name: string;
 }
 
 /** A row of choices where exactly one is on. Real radio buttons, so the arrow keys work. */
-export function choices<T extends string>(parent: HTMLElement, o: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }): (v: T) => void {
+export function choices<T extends string>(parent: HTMLElement, o: { label: string; /** For screen readers only. */ hideLabel?: boolean; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }): (v: T) => void {
   const set = parent.createEl("fieldset", { cls: "vk-choices" });
-  set.createEl("legend", { text: o.label });
+  set.createEl("legend", { text: o.label, ...(o.hideLabel ? { cls: "vk-sr" } : {}) });
   const row = set.createDiv({ cls: "vk-choices-row" });
   const name = nextId("choice");
   const inputs = o.options.map((x) => {

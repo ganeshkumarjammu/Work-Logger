@@ -32,6 +32,7 @@ import { TIME_BLOCK, dueToken, formatEst, scheduledToken } from "./parse";
 import { activePractices, editPlans, focusByDay, focusedMinutes, type Practice, type RoutineEntry } from "./practice-log";
 import { todayIso, type Mode } from "./ui";
 import { TaskWriter } from "./writer";
+import { keepTypingInSight } from "../../shared/phone";
 
 const DEVICE_KEY = "task-hub-device"; // The old name, so nothing saved is lost.
 /** What this plugin was called until 1.31. */
@@ -94,6 +95,7 @@ export default class YuktiPlugin extends Plugin {
     this.writer = new TaskWriter(this.app, () => this.settings);
     this.focus = new FocusTimer(this);
     this.record = new Recorder(this);
+    keepTypingInSight(this);
     this.dayLog = new DayLog(this.app, () => this.settings);
     this.focusLog = new FocusLog(this.app, () => this.settings);
     this.practice = new PracticeStore(this.app, () => this.settings);

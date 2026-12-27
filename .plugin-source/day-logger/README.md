@@ -18,6 +18,11 @@ Works fully offline. No network calls, no accounts, no analytics, no code loaded
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
 
+## What's new in 2.8.2
+
+- **Phone: windows stay above the keyboard,** are smaller, and keep their button in sight while you type.
+- **A shorter Log window:** what it is, your words, Save. The time and the place are one closed line (*10:23-10:33 · 10 min · daily note*); open it only to change them.
+
 ## What's new in 2.8.1
 
 - **The timer asks *Still doing this?* after 10 minutes,** not 45, unless you chose another time. *No reminder* is in the same Start window; Settings → *Timer* changes the usual choice (0 = none).
@@ -114,7 +119,7 @@ Each works alone. With both on:
 - **One timer at a time.** Starting one asks to pause the other, and offers to go back to it afterwards.
 - Yukti's open tasks come first when you choose a task.
 - Time logged on a task is added to its total in Yukti, once.
-- Choose *Task to do* for something you still have to do: it goes to Yukti's inbox, not into the log.
+- Choose *Task* for something you still have to do: it goes to Yukti's inbox, not into the log.
 
 ## Private
 

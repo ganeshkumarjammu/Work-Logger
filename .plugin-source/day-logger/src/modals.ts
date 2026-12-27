@@ -187,13 +187,15 @@ const LENGTHS = [10, 25, 45, 60] as const;
 
 /** A task is something still to do, so it isn't a line in the log: it needs only its words. */
 type LogKind = Kind | "task";
-const TASK = { label: "Task to do", ask: "What needs doing?", example: "e.g. Call the bank" };
+const TASK = { label: "Task", ask: "What needs doing?", example: "e.g. Call the bank" };
 
 export class LogModal extends FormModal {
   private what!: TextBox;
   private start!: TimeField;
   private end!: TimeField;
   private where!: WhereField;
+  private more!: HTMLDetailsElement;
+  private says!: HTMLElement;
   /** The usual task is only offered for activities: an idea is rarely about what you did last. */
   private aside: Target | null = null;
   /** Did you set the start yourself? Then a length counts from there. */
@@ -210,40 +212,36 @@ export class LogModal extends FormModal {
 
   protected build(form: HTMLFormElement): void {
     const first = form.createDiv({ cls: "vk-box" });
-    choices<LogKind>(first, { label: "What is it?", options: [...KINDS.map((k) => ({ value: k, label: KIND_INFO[k].label })), ...(this.tasks ? [{ value: "task" as const, label: TASK.label }] : [])], value: this.kind, onChange: (k) => this.show(k) });
+    choices<LogKind>(first, { label: "What is it?", hideLabel: true, options: [...KINDS.map((k) => ({ value: k, label: KIND_INFO[k].label })), ...(this.tasks ? [{ value: "task" as const, label: TASK.label }] : [])], value: this.kind, onChange: (k) => this.show(k) });
     this.what = textBox(first, { label: "", name: "text", lines: 2 });
     if (this.tasks) first.createEl("p", { cls: "vk-hint dl-task-hint", text: `Goes to ${this.tasks.inbox}. It isn't written in the log.` });
 
-    const when = form.createDiv({ cls: "vk-box dl-log-only" });
-    const long = when.createDiv();
-    long.addClass("dl-long");
-    const lengths = long.createDiv({ cls: "vk-field", attr: { role: "group", "aria-label": "How long did it take?" } });
-    lengths.createSpan({ text: "How long did it take?" });
-    const row = lengths.createDiv({ cls: "dl-lengths" });
+    const long = first.createDiv({ cls: "vk-field dl-long", attr: { role: "group", "aria-label": "How long did it take?" } });
+    long.createSpan({ text: "How long did it take?" });
+    const row = long.createDiv({ cls: "dl-lengths" });
     for (const m of LENGTHS) row.createEl("button", { text: m === 60 ? "1h" : `${m}m`, attr: { type: "button" } }).addEventListener("click", () => this.took(m));
 
-    const times = when.createDiv({ cls: "vk-times" });
-    const total = when.createEl("p", { cls: "vk-hint", attr: { "aria-live": "polite" } });
-    const explain = (): void => {
-      const s = this.kind === "activity" ? this.span() : null;
-      total.setText(s?.ok ? (s.end === null ? "No end: it's written as one moment." : duration(Math.round((s.end - s.start) / 60_000))) : "");
-      total.toggleClass("vk-hidden", total.textContent === "");
-    };
+    // Closed: it says when, how long and where, and opens only to change that.
+    this.more = form.createEl("details", { cls: "vk-more vk-box dl-log-only" });
+    this.says = this.more.createEl("summary").createSpan({ attr: { "aria-live": "polite" } });
+    const body = this.more.createDiv({ cls: "vk-more-body" });
+    const times = body.createDiv({ cls: "vk-times" });
     this.start = timeField(times, { label: "Start", name: "start", value: clockOf(this.opened), onChange: () => {
       this.startSet = true;
-      explain();
+      this.say();
     } });
-    this.end = timeField(times, { label: "End", name: "end", value: "", optional: true, onChange: explain });
-
-    // Closed: it says where the line goes, and opens only to change that.
-    const place = form.createEl("details", { cls: "vk-more vk-box dl-log-only" });
-    const goes = place.createEl("summary").createSpan();
-    const say = (): void => goes.setText(`Written in: ${this.where.inWords}`);
-    this.where = new WhereField(place.createDiv({ cls: "vk-more-body" }), { ...this.deps, target: this.kind === "activity" ? this.deps.target : null }, say);
-    say();
+    this.end = timeField(times, { label: "End", name: "end", value: "", optional: true, onChange: () => this.say() });
+    this.where = new WhereField(body, { ...this.deps, target: this.kind === "activity" ? this.deps.target : null }, () => this.say());
     this.aside = this.kind === "activity" ? null : this.deps.target;
     this.paint();
-    explain();
+  }
+
+  /** "10:05-10:15 · 10 min · daily note" */
+  private say(): void {
+    if (!this.where) return;
+    const s = this.span();
+    const when = !s.ok ? ["Check the time"] : [s.end === null ? clockOf(s.start) : `${clockOf(s.start)}-${clockOf(s.end)}`, ...(s.end === null ? [] : [duration(Math.round((s.end - s.start) / 60_000))])];
+    this.says.setText([...when, this.where.inWords].join(" · "));
   }
 
   private span(): ReturnType<typeof readSpan> {
@@ -279,6 +277,7 @@ export class LogModal extends FormModal {
     this.form.querySelector("button[type=submit]")?.setText(this.kind === "task" ? "Add task" : "Save");
     this.form.toggleClass("is-note", !act);
     this.start.input.closest(".vk-time")?.querySelector("label")?.setText(act ? "Start" : "Time");
+    this.say();
   }
 
   protected async save(): Promise<string | null> {
@@ -297,10 +296,12 @@ export class LogModal extends FormModal {
       return "";
     }
     if (!s.ok) {
+      this.more.open = true;
       (s.field === "start" ? this.start : this.end).input.focus();
       return "";
     }
     if (s.end !== null && s.end > Date.now() + 60_000) {
+      this.more.open = true;
       this.end.setError("That hasn't happened yet. To time it, use the timer.");
       this.end.input.focus();
       return "";

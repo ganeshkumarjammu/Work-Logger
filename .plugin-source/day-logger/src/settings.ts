@@ -88,7 +88,7 @@ export class DayLoggerSettings extends PluginSettingTab {
     toggle(hub, "One timer at a time", "If Yukti's or Work OS Logger's timer is running, asks to pause it first, and offers to go back to it afterwards.", s.oneClock, (v) => ({ oneClock: v }));
     toggle(hub, "Offer Yukti's tasks", "Open tasks come first when you choose a task.", s.offerTasks, (v) => ({ offerTasks: v }));
     toggle(hub, "Count time in the task", "Time you log on a task is added to its total in Yukti, once.", s.countInTask, (v) => ({ countInTask: v }));
-    toggle(hub, "Offer “Task to do” in the Log window", "For something you still have to do. It goes to Yukti's inbox and isn't written in the log.", s.offerAddTask, (v) => ({ offerAddTask: v }));
+    toggle(hub, "Offer “Task” in the Log window", "For something you still have to do. It goes to Yukti's inbox and isn't written in the log.", s.offerAddTask, (v) => ({ offerAddTask: v }));
 
     // ---------- 5. task notes ----------
     const tasks = this.group("Task notes", "Which notes count as tasks, and the TaskNotes plugin");

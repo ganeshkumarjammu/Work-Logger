@@ -9,6 +9,9 @@
 .vk-form .dl-lengths button { min-height: 32px; height: auto; padding: 0 var(--size-4-3); border: 0; box-shadow: none; background: var(--background-modifier-hover); }
 .vk-form .dl-lengths button:hover { background: var(--background-modifier-active-hover); }
 .is-mobile .vk-form .dl-lengths button { min-height: 44px; flex: 1; }
+/* One row for what it is, on any phone. */
+.is-phone .dl-modal .vk-choices:has(> .vk-sr) .vk-choices-row { flex-wrap: nowrap; }
+.is-phone .dl-modal .vk-choices:has(> .vk-sr) label { flex: 1 1 auto; justify-content: center; padding: 0 6px; }
 /* An idea, a thought or a lesson has one time and no length. */
 .vk-form.is-note .dl-long, .vk-form.is-note .vk-time:nth-child(2) { display: none; }
 .vk-form.is-note .vk-times { grid-template-columns: minmax(0, 220px); }

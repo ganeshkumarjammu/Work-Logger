@@ -8,6 +8,7 @@ import { OneClock } from "../../shared/one-clock";
 import { WorkOsClock, whenWorkOsStarts, workOsVault } from "../../shared/work-os";
 import { insertUnderHeading, type LogOrder } from "../../shared/sections";
 import { KIND_INFO, parseData, type Data, type Kind, type Session, type Settings, type Target } from "./data";
+import { keepTypingInSight } from "../../shared/phone";
 import { finishLine, formatLine, noteLine, notes, oneLine, saidOf, type Parts } from "./lines";
 import { CorrectModal, LogModal, PickModal, RemindModal, StartModal, StopModal, type Deps, type LogInput, type StartInput, type Where } from "./modals";
 import { addEntry, choices, closeEntry } from "./notes";
@@ -56,6 +57,7 @@ export default class DayLoggerPlugin extends Plugin {
     const saved = mine ?? (await oldData(this.app, "focus-logger", ["settings"]));
     if ((mine ?? null) === null && saved !== null) await this.saveData(saved);
     this.data = parseData(saved);
+    keepTypingInSight(this);
     this.addSettingTab(new DayLoggerSettings(this.app, this));
     this.registerEvent(whenWorkOsStarts(this.app, () => {
       const s = this.session;

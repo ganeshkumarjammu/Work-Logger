@@ -1,6 +1,6 @@
 {
   "name": "yukti",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "description": "Kanban + project view over every checkbox in your vault. Notes stay the source of truth.",
   "main": "main.js",
   "private": true,

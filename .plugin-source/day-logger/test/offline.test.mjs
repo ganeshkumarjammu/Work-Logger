@@ -22,7 +22,7 @@ test("styles load nothing from outside", () => {
 });
 
 test("the word focus is only in old ids and in .focus()", () => {
-  const left = js.replace(/\.focus\(/g, "").replace(/addEventListener\("focus"/g, "").replace(/"(toggle|start|stop)-focus"/g, "").replace(/"focus-logger"/g, "").replace(/"day-logger"/g, "");
+  const left = js.replace(/\.focus\(/g, "").replace(/"focusin"/g, "").replace(/addEventListener\("focus"/g, "").replace(/"(toggle|start|stop)-focus"/g, "").replace(/"focus-logger"/g, "").replace(/"day-logger"/g, "");
   assert.deepEqual(left.match(/.{20}focus.{20}/gi) ?? [], []);
 });
 
