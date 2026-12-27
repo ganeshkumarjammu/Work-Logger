@@ -18,6 +18,10 @@ Works fully offline. No network calls, no accounts, no analytics, no code loaded
 
 What the plugin can't control: if the vault is synced (Git, Obsidian Sync, OneDrive), your notes go wherever the vault goes.
 
+## What's new in 2.8.1
+
+- **The timer asks *Still doing this?* after 10 minutes,** not 45, unless you chose another time. *No reminder* is in the same Start window; Settings → *Timer* changes the usual choice (0 = none).
+
 ## What's new in 2.8.0
 
 - **The folder and id are now `day-logger`,** the same as the name.

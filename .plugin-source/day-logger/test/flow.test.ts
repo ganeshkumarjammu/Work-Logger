@@ -181,7 +181,10 @@ test("a 1.4.1 settings file keeps every choice; junk falls back", () => {
   const s = parseData({ settings: old, session: null }).settings;
   assert.deepEqual([s.dailyHeading, s.saveTo, s.bannerPhone, s.bannerComputer, s.timeStyle, s.lastTaskPath, s.places.idea.tag], ["## ☀️ Karma: Log", "task", "off", "top", "plain", "a.md", "idea"]);
   const junk = parseData({ settings: { places: 5, remind: "x", timeStyle: "toString" }, session: { title: 4 } });
-  assert.deepEqual([junk.session, junk.settings.remind, junk.settings.timeStyle], [null, 45, "code"]);
+  assert.deepEqual([junk.session, junk.settings.remind, junk.settings.timeStyle], [null, 10, "code"]);
+  // The old default moves to 10 minutes once; what you chose stays, "no reminder" too.
+  const remind = (settings: object): number => parseData({ settings, session: null }).settings.remind;
+  assert.deepEqual([remind({ remind: 45 }), remind({ remind: 45, remindVersion: 2 }), remind({ remind: 25 }), remind({ remind: 0 })], [10, 45, 25, 0]);
   assert.deepEqual(parseData(JSON.parse(JSON.stringify(parseData(null)))), parseData(null));
 });
 

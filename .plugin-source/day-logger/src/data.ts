@@ -48,6 +48,8 @@ export interface Settings extends DailySettings {
   bannerVersion: number;
   /** Usual minutes until "Still doing this?". 0 = never. */
   remind: number;
+  /** Which default the reminder was saved under: until 2.8.0 it was 45 minutes. */
+  remindVersion: number;
   /** The colours of the windows and the running bar, when Yukti isn't there to say. */
   frame: Frame;
   bar: Bar;
@@ -76,7 +78,8 @@ export const DEFAULTS: Settings = {
   bannerComputer: "top",
   bannerPhone: "top",
   bannerVersion: PLACE_VERSION,
-  remind: 45,
+  remind: 10,
+  remindVersion: 2,
   frame: "honey",
   bar: "honey",
   oneClock: true,
@@ -165,7 +168,9 @@ function parseSettings(raw: unknown): Settings {
     bannerVersion: PLACE_VERSION,
     // The old floating timer was switched off? Then the banner stays off there too.
     bannerPhone: parsePlace(r["bannerPhone"], r["mobileTimer"] === false ? "off" : d.bannerPhone),
-    remind: int(r["remind"], d.remind, 480),
+    // An untouched old default moves to the new one, once. A number you chose stays.
+    remind: r["remindVersion"] !== d.remindVersion && r["remind"] === 45 ? d.remind : int(r["remind"], d.remind, 480),
+    remindVersion: d.remindVersion,
     frame: parseFrame(r["frame"]),
     bar: parseBar(r["bar"]),
     oneClock: bool(r["oneClock"], d.oneClock),
