@@ -5,6 +5,8 @@ import type YuktiPlugin from "./main";
 import { retitle, withDayNote } from "./note-log";
 import type { Practice } from "./practice-log";
 import { fileNameOf, withPlans } from "./routine-file";
+import { SKILL_TEMPLATE, fillSkill, skillWords, withSkill, type Skill } from "./skill";
+import { cleanFieldText } from "./model";
 import { routineFolder } from "./routine-store";
 
 const HEADING = "## Notes";
@@ -22,6 +24,19 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
     area.form?.requestSubmit();
   });
   return area;
+}
+
+/** The two answers that make you better: your test's number, when there is a test, and one thing to do better next time. */
+export function skillFields(box: HTMLElement, skill: Skill | null): { words: (note: string) => string; first: HTMLInputElement } {
+  const line = (label: string, placeholder: string): HTMLInputElement => {
+    const wrap = box.createEl("label", { cls: "vk-field" });
+    wrap.createSpan({ text: label });
+    return wrap.createEl("input", { type: "text", attr: { placeholder, autocomplete: "off" } });
+  };
+  const last = skill?.scores[skill.scores.length - 1];
+  const score = skill?.test ? line(`My test: ${skill.test}`, last ? `Last time: ${last.score}` : "e.g. 6/10") : null;
+  const next = line("One thing to do better next time?", "Shown when you start again");
+  return { words: (note) => skillWords(note, cleanFieldText(score?.value ?? ""), cleanFieldText(next.value)), first: score ?? next };
 }
 
 /** One note per routine, made with the routine itself: its plan, its times and your words. The daily note only gets a link. */
@@ -58,6 +73,27 @@ export class RitualNotes {
     const file = await this.app.vault.create(path, text);
     this.plugin.practice.put(file, text);
     return file;
+  }
+
+  /** Adds the test, the levels and the teaching part. Resolves to the way back, or null when it's all there already. */
+  async master(p: Practice, test: string): Promise<(() => Promise<void>) | null> {
+    const file = await this.make(p);
+    const { skillTemplate: at, taskLogHeading } = this.plugin.settings;
+    const own = at ? this.app.vault.getAbstractFileByPath(at.endsWith(".md") ? at : `${at}.md`) : null;
+    const template = own instanceof TFile ? await this.app.vault.cachedRead(own) : SKILL_TEMPLATE;
+    const body = fillSkill(template, { title: p.name, date: stamp(Date.now()).slice(0, 10), test });
+    let before = "";
+    let after = "";
+    await this.plugin.practice.write(file, (t) => {
+      before = t;
+      after = withSkill(t, body, ["## Summary", HEADING, taskLogHeading]);
+      return after;
+    });
+    if (before === after) return null;
+    return () => this.plugin.practice.write(file, (t) => {
+      if (t !== after) throw new Error("the note has changed since. Take the parts out by hand.");
+      return before;
+    });
   }
 
   /** Changes the plan lines of a routine that has a note. */
@@ -118,6 +154,8 @@ export class RitualNotes {
 }
 
 export class RitualNoteModal extends Modal {
+  private words: () => string = () => "";
+
   constructor(private readonly plugin: YuktiPlugin, private readonly p: Practice, private readonly day: string) {
     super(plugin.app);
   }
@@ -129,6 +167,8 @@ export class RitualNoteModal extends Modal {
     const box = form.createDiv({ cls: "vk-box" });
     const area = noteField(box, "What did you notice today?", "What went well, what was hard, what to try next…");
     const err = box.querySelector<HTMLElement>(".vk-err");
+    const skill = skillFields(box, plugin.practice.find(p.name)?.note.skill ?? null);
+    this.words = () => skill.words(area.value);
     const actions = form.createDiv({ cls: "vk-actions" });
     actions.createEl("button", { text: "Open its note", attr: { type: "button" } }).addEventListener("click", () => {
       // Words already typed go with you.
@@ -152,7 +192,7 @@ export class RitualNoteModal extends Modal {
   }
 
   private async save(area: HTMLTextAreaElement, err: HTMLElement | null, must: boolean): Promise<boolean> {
-    const words = area.value.trim();
+    const words = this.words();
     if (words === "") {
       if (!must) return true;
       err?.setText("Write something first.");

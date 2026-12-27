@@ -17,6 +17,7 @@ import { applyPatch, cleanTitle, inlineField, formatTaskTime, isBlankTask, parse
 import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../shared/clock";
 import { findHeading, insertUnderHeading } from "../../shared/sections";
 import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, linkRitualLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
+import { SKILL_TEMPLATE, fillSkill, parseSkill, skillWords, withSkill } from "../src/skill";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -747,4 +748,25 @@ test("no particular day: counted, never due, never missed", () => {
     const text = `---\ntype: routine\n---\n# Volleyball\n${formatPlan({ ...p, schedule })}\n`;
     assert.deepEqual(parseRoutine(text, "Volleyball")?.plans[0]?.schedule, schedule);
   }
+});
+
+test("mastering a routine: the parts go in once, and the last score and fix are read back", () => {
+  const body = fillSkill("---\ntype: template\n---\n\n# X\n" + SKILL_TEMPLATE, { title: "Volleyball", date: "2026-12-27", test: "10 serves: how many go in?" });
+  assert.equal(body.startsWith("## Getting better"), true);
+  assert.equal(/{{|type: template/.test(body), false);
+  const own = ["## Summary", "## Notes", "## Time log"];
+  const note = "---\ntype: routine\n---\n\n# Volleyball\n\n**Why:** fun\n**Plan:** 45m · twice a week · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 45m\n";
+  const done = withSkill(note, body, own);
+  assert.deepEqual(done.match(/^## .*$/gm), ["## Summary", "## Getting better", "## Teach a beginner", "## Notes", "## Time log"]);
+  assert.equal(withSkill(done, body, own), done);
+  // Everything the routine is counted from stays as it was.
+  assert.deepEqual(parseRoutine(done, "Volleyball")?.plans, parseRoutine(note, "Volleyball")?.plans);
+  assert.deepEqual(parseRoutine(done, "Volleyball")?.lines, parseRoutine(note, "Volleyball")?.lines);
+  let t = withDayNote(done, "## Notes", "2026-12-27", skillWords("Windy", "3/10", "Toss higher"));
+  t = withDayNote(t, "## Notes", "2026-12-29", skillWords("", "5/10", ""));
+  assert.deepEqual(parseSkill(t), { test: "10 serves: how many go in?", scores: [{ day: "2026-12-27", score: "3/10" }, { day: "2026-12-29", score: "5/10" }], next: { day: "2026-12-27", words: "Toss higher" } });
+  assert.equal(skillWords(" ", "", ""), "");
+  assert.deepEqual(parseSkill(note), { test: "", scores: [], next: null });
+  // Without a test the line is there to fill in, and nothing is asked.
+  assert.equal(parseSkill(withSkill(note, fillSkill(SKILL_TEMPLATE, { title: "V", date: "2026-12-27", test: "" }), own)).test, "");
 });

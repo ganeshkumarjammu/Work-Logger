@@ -784,6 +784,9 @@ input.task-list-item-checkbox[data-task="/"] { --checkbox-color: var(--color-blu
 .th-weekdays label { display: inline-flex; align-items: center; gap: var(--size-4-1); min-height: 32px; cursor: pointer; }
 .th-weekdays input[type="checkbox"] { margin: 0; }
 .is-mobile .th-weekdays label { min-height: 44px; }
+.th-master { display: flex; align-items: center; gap: var(--size-4-2); min-height: 32px; cursor: pointer; }
+.th-master input[type="checkbox"] { margin: 0; flex: none; }
+.is-mobile .th-master { min-height: 44px; }
 .th-quick .th-hidden { display: none; }
 
 /* A phone's banner floats over the note. In Yukti, leave room for it. */

@@ -26,6 +26,12 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.2.0
+
+- **Get better at a routine, session by session.** When you stop, or write a note, Yukti asks *One thing to do better next time?* It's the first thing you see when you start again.
+- **I want to master this, and teach it one day:** tick it when you add a routine, and write one test with a number (*10 serves: how many go in?*). After each session Yukti asks for that number, and the row shows how far you've come (*3/10 → 7/10*). Its note gets five levels, from *with help* to *teaching a beginner*. For a routine you already have: "⋯" → *Master this*.
+- **Your own template:** Settings → *Yukti's own notes* → *Template to master a routine*. Keep the line `**My test:**`.
+
 ## What's new in 2.1.1
 
 - A new routine starts at **5 minutes** each time, not 15. Routines you already have keep their length.

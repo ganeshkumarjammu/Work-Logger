@@ -58,8 +58,8 @@ export function renderPractice(page: HTMLElement, host: PaneHost): void {
   const daily = active.filter((p) => p.schedule.kind === "daily").length;
   if (daily > 2) sec.createEl("p", { cls: "th-hint", text: `${daily} a day is a lot. One or two get done; five get dropped.` });
   const foot = sec.createDiv({ cls: "th-foot" });
-  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new PracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p) => {
-    await host.plugin.addRoutine(p);
+  button(foot, "practice-new", { label: "Add routine", icon: "plus", soft: true, onClick: () => new PracticeModal(host.plugin.app, today, store.book.practices.map((p) => p.name), async (p, _always, test) => {
+    await host.plugin.addRoutine(p, test);
     host.refresh();
   }).open() }, "Add a routine or practice");
   if (store.book.practices.length > 0) button(foot, "practice-year", { label: "Year", icon: "calendar", onClick: () => host.go("year") }, "Year: days done, missed and consistency of every routine");
@@ -150,6 +150,10 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   const total = store.book.sessions.reduce((n, s) => n + (s.name === p.name ? s.minutes : 0), 0);
   if (p.why) meta.createSpan({ cls: "th-row-why", text: p.why });
   if (late) meta.createSpan({ cls: "th-nudge", text: late });
+  const skill = store.find(p.name)?.note.skill;
+  const scores = skill?.scores ?? [];
+  if (skill?.next) meta.createSpan({ cls: "th-row-why", text: `Next time: ${skill.next.words}` });
+  if (scores.length > 0) meta.createSpan({ text: `Score ${scores.length > 1 ? `${scores[0]?.score ?? ""} → ` : ""}${scores[scores.length - 1]?.score ?? ""}`, attr: skill?.test ? { title: skill.test } : {} });
 
   // Its last turns as they really went: filled = done, hollow = still open. The rest of the numbers are one hover away, and in Year.
   const strip: string[] = [];
@@ -185,6 +189,13 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   button(done, `prac-times-${p.name}`, { label: "Times", icon: "list", onClick: times }, `Every time of ${p.name}: edit, delete, or add a day you forgot`);
   button(side, `prac-stop-${p.name}`, { label: "More", icon: "more-horizontal", iconOnly: true, onClick: (at) => openEntries(at, [
     { title: "Edit this routine…", icon: "settings-2", run: () => openRoutineEdit(host.plugin, p) },
+    ...(skill && skill.test === "" ? [{ title: "Master this: add test and levels", icon: "trending-up", run: () => {
+      void host.act(`Test and levels added to the note of ${p.name}`, async (): Promise<Undo | null> => {
+        const back = await host.plugin.ritualNotes.master(p, "");
+        await host.plugin.ritualNotes.open(p);
+        return back;
+      });
+    } }] : []),
     { title: "Open its note", icon: "file-text", run: () => void host.plugin.ritualNotes.open(p) },
     ...(p.to > today ? [{ title: isRitual(p) ? "End this routine" : "End this practice", icon: "archive", run: () => {
     void host.act(`Ended: ${p.name}`, async (): Promise<Undo> => {
@@ -201,7 +212,7 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
 
 /** Adds a routine, or with `old` changes everything about one. */
 export class PracticeModal extends Modal {
-  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice, always: boolean) => Promise<void>, private readonly old: Practice | null = null, private readonly onDelete: (() => Promise<void>) | null = null) {
+  constructor(app: App, private readonly today: string, private readonly known: readonly string[], private readonly onSubmit: (p: Practice, always: boolean, test: string | null) => Promise<void>, private readonly old: Practice | null = null, private readonly onDelete: (() => Promise<void>) | null = null) {
     super(app);
   }
 
@@ -309,6 +320,23 @@ export class PracticeModal extends Modal {
       if (days.value === "date") until?.focus();
     });
     showUntil();
+    // Only for a skill: waking up early needs no test.
+    let master: HTMLInputElement | null = null;
+    let test: HTMLInputElement | null = null;
+    if (!old) {
+      box = form.createDiv({ cls: "vk-box" });
+      const l = box.createEl("label", { cls: "th-master" });
+      const tick = (master = l.createEl("input", { type: "checkbox" }));
+      l.createSpan({ text: "I want to master this, and teach it one day" });
+      test = wrap("How will I test it, with a number?").createEl("input", { type: "text", attr: { placeholder: "e.g. 10 serves: how many go in?", autocomplete: "off", "aria-describedby": "th-prac-err" } });
+      const field = test;
+      const show = (): void => void field.parentElement?.toggleClass("th-hidden", !tick.checked);
+      tick.addEventListener("change", () => {
+        show();
+        if (tick.checked) field.focus();
+      });
+      show();
+    }
     const err = form.createEl("p", { cls: "th-quick-err", attr: { id: "th-prac-err", role: "alert" } });
     const submit = form.createEl("button", { type: "submit", text: old ? "Save" : "Start today", cls: "mod-cta" });
     this.removeButton(form, err);
@@ -353,7 +381,7 @@ export class PracticeModal extends Modal {
         goal: same ? old.goal : usualGoal({ schedule, from, to }),
         schedule,
         why: reason,
-      }, always)
+      }, always, master?.checked ? cleanFieldText(test?.value ?? "") : null)
         .then(() => this.close())
         .catch((e2: unknown) => {
           err.setText(`${old ? "Not saved" : "Could not start it"}: ${e2 instanceof Error ? e2.message : String(e2)}`);

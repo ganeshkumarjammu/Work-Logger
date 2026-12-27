@@ -4,6 +4,7 @@ import { routineLines, sortTimes, splitSaid, tickInNote, withDayNote, type Routi
 import { formatEst, minutesOf } from "./parse";
 import { FOREVER, turns, type OldRecords, type Practice, type PracticeBook, type RoutineEntry, type Session } from "./practice-log";
 import { formatSchedule, parseSchedule } from "./schedule";
+import { parseSkill, type Skill } from "./skill";
 import type { FocusSession } from "./diary";
 
 /** A routine's own note is its only record: the plan at the top, every time in the log. Pure: text in, text out. */
@@ -12,6 +13,7 @@ export interface RoutineFile {
   /** Oldest first. More than one when its days were changed, or it was ended and taken up again. */
   plans: Practice[];
   lines: RoutineLines;
+  skill: Skill;
   /** A plan line that can't be read, as written. Told, never guessed. */
   unread: string | null;
 }
@@ -62,6 +64,7 @@ export function parseRoutine(text: string, basename: string): RoutineFile | null
     name,
     plans: plans.filter((p): p is Practice => p !== null).sort((a, z) => a.from.localeCompare(z.from)),
     lines: routineLines(text),
+    skill: parseSkill(text),
     unread: written[plans.indexOf(null)] ?? null,
   };
 }
