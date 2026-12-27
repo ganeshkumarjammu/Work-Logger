@@ -18,7 +18,7 @@ import { lastTime, nextTime, normalizeTime, readSpan, duration } from "../../sha
 import { findHeading, insertUnderHeading } from "../../shared/sections";
 import { changeDaily, changeTask, dailyLine, dropTimed, finishedLine, joinSaid, retitle, routineLines, splitSaid, removeFinished, sortTimes, taskLine, tickInNote, tickRitual, withDayNote, withRoutineSummary, withSummary, withoutTimeBlock, type Entry } from "../src/note-log";
 import { strong } from "../../shared/day-line";
-import { ROUTINE_TEMPLATE, lastAnswer, noteWords, withTemplate } from "../src/skill";
+import { ROUTINE_TEMPLATE, lastAnswer, withLesson, withTemplate } from "../src/skill";
 import { activeStep, openSteps } from "../src/model";
 
 const TODAY = "2026-12-25";
@@ -773,7 +773,7 @@ test("the template goes into a new routine's note once, and nothing it's counted
   const own = ["## Summary", "## Notes", "## Time log"];
   const note = "# X\n\n**Why:** y\n**Plan:** 5m · every day · 2026-12-27 → no end\n\n## Summary\n- mine\n\n## Notes\n\n## Time log\n- 2026-12-27 07:00 ✓ 5m\n";
   const done = withTemplate(note, ROUTINE_TEMPLATE, {}, own);
-  assert.deepEqual(done.match(/^## .+$/gm), ["## Summary", "## Getting better", "## Notes", "## Time log"]);
+  assert.deepEqual(done.match(/^## .+$/gm), ["## Summary", "## Try next", "## How to do it", "## What works", "## What doesn't work", "## Notes", "## Time log"]);
   assert.equal(withTemplate(done, ROUTINE_TEMPLATE, {}, own), done);
   const [a, b] = [parseRoutine(done, "X"), parseRoutine(note, "X")];
   assert.deepEqual([a?.plans, a?.lines, a?.next], [b?.plans, b?.lines, null]);
@@ -784,9 +784,36 @@ test("the template goes into a new routine's note once, and nothing it's counted
 });
 
 test("the last answer is read back for the next start", () => {
-  let t = withDayNote("# V\n\n## Notes\n", "## Notes", "2026-12-27", noteWords("Windy", "Toss higher"));
-  t = withDayNote(t, "## Notes", "2026-12-29", noteWords("Good day", ""));
+  // As 2.3 and 2.4 wrote it, under its day.
+  let t = withDayNote("# V\n\n## Notes\n", "## Notes", "2026-12-27", "Windy\n- **Next time:** Toss higher");
+  t = withDayNote(t, "## Notes", "2026-12-29", "Good day");
   assert.equal(lastAnswer(t), "Toss higher");
-  assert.equal(lastAnswer(withDayNote(t, "## Notes", "2026-12-30", noteWords("", "Sleep early"))), "Sleep early");
-  assert.equal(noteWords(" ", ""), "");
+  const own = ["## Summary", "## Notes", "## Time log"];
+  // Answered once, it isn't asked again, and the day's words stay.
+  const done = withLesson(t, { tried: "Toss higher", helped: true, next: "" }, own);
+  assert.equal(lastAnswer(done), null);
+  assert.ok(done.includes("## What works\n- Toss higher\n") && done.includes("- **Next time:** Toss higher"));
+});
+
+test("what you tried moves to the list it belongs in, and nothing else in the note changes", () => {
+  const own = ["## Summary", "## Notes", "## Time log"];
+  const say = (t: string, tried: string | null, helped: boolean | null, next: string): string => withLesson(t, { tried, helped, next }, own);
+  const plain = "# V\n\n## Summary\n- x\n\n## Notes\n\n### 2026-12-27\nmine\n\n## Time log\n- 2026-12-27 07:00 ✓ 5m\n";
+  assert.equal(say(plain, null, null, ""), plain);
+  assert.equal(say(plain, "a", null, ""), plain);
+  const one = say(plain, null, null, "Move my feet first");
+  const lists = (a: string, b: string, c: string): string => plain.replace("## Notes", `## Try next\n${a}\n\n## What works\n${b}\n\n## What doesn't work\n${c}\n\n## Notes`);
+  assert.equal(one, lists("- Move my feet first", "- ", "- "));
+  assert.equal(lastAnswer(one), "Move my feet first");
+  const two = say(one, "Move my feet first", true, "Call early");
+  assert.equal(two, lists("- Call early", "- Move my feet first", "- "));
+  // Not answered: it stays, below the newer one.
+  assert.equal(say(two, "Call early", null, "Bend"), lists("- Bend\n- Call early", "- Move my feet first", "- "));
+  assert.equal(say(two, "Call early", false, ""), lists("- ", "- Move my feet first", "- Call early"));
+  assert.equal(say(say(two, "Call early", true, ""), "Call early", true, ""), lists("- ", "- Move my feet first\n- Call early", "- "));
+  // Written by hand: a tick box with a line below it, headings with a mark, Windows line ends.
+  const hand = "## 🎯 Try next\r\n- [ ] Toss low\r\n\t- like Ravi\r\n- Later\r\n\r\n## What works\r\nThese do:\r\n\r\n- Old\r\n\r\n## What doesn’t work\r\n\r\n## Notes\r\n";
+  assert.equal(lastAnswer(hand), "Toss low");
+  assert.equal(say(hand, "Toss low", true, ""), "## 🎯 Try next\r\n- Later\r\n\r\n## What works\r\nThese do:\r\n\r\n- Old\r\n- Toss low\r\n\t- like Ravi\r\n\r\n## What doesn’t work\r\n\r\n## Notes\r\n");
+  assert.equal(lastAnswer("## Try next\n- \n"), null);
 });

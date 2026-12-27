@@ -26,6 +26,12 @@ Fields (Dataview or Tasks-emoji style, both read): `[priority:: high|medium|low]
 - **Task notes:** frontmatter `type: task` or the task tag. Reads `status`, `priority`, `due`, `timeEstimate`/`est`, `project`/`projects`, so it works with TaskNotes files too.
 - **Projects:** each sub-folder (or note) of the projects folder, plus any note with `type: project`.
 
+## What's new in 2.5.0
+
+- **Find out what works for you, one try at a time.** Your answer to *What will help me next time?* now goes under **Try next** in the routine's note, and you see it when you start.
+- **Did it help?** When you stop, Yukti shows what you tried. *Yes* moves it to **What works**, *No* moves it to **What doesn't work**. You can leave it out, and it's asked again next time.
+- A new routine's note has four parts: *Try next*, *How to do it*, *What works*, *What doesn't work*. A routine you already have gets the three lists the first time you answer. Nothing in it is removed.
+
 ## What's new in 2.4.1
 
 - **Smaller windows on a phone.** The title is on the same row as the ✕, and the empty space between the boxes is cut.

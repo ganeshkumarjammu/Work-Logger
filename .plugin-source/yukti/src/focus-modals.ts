@@ -7,8 +7,8 @@ import { STATUSES, activeStep, cleanFieldText, openSteps, type Task } from "./mo
 import { LATE_MS, runLabel, type FocusRun } from "./focus";
 import { formatEst } from "./parse";
 import type { Practice } from "./practice-log";
-import { nextField, noteField } from "./ritual-note";
-import { noteWords } from "./skill";
+import { lessonFields, noteField } from "./ritual-note";
+import { hasLesson } from "./skill";
 import { OtherTimeModal } from "./time-select";
 
 /** A page for a task with its own note, a tick box for one line in a note. */
@@ -254,7 +254,7 @@ export class StartRoutineModal extends Modal {
     const box = form.createDiv({ cls: "vk-box" });
     // What you told yourself last time comes first: that's how one session makes the next one better.
     const next = plugin.practice.find(p.name)?.note.next;
-    if (next) box.createEl("p", { cls: "th-checkin-task", text: `Last time you said: ${next}` });
+    if (next) box.createEl("p", { cls: "th-checkin-task", text: `Try: ${next}` });
     const what = textField(box, { label: "What will I do?", placeholder: "e.g. 20 minutes of breathing", value: "", ...(p.why ? { hint: `For: ${p.why}` } : {}) });
     reminder(form.createDiv({ cls: "vk-box" }), plugin.app, remind, (m) => {
       remind = m;
@@ -303,7 +303,7 @@ export class StopModal extends Modal {
     // A routine asks one thing, plus room for a longer note. What you did was said at the start.
     const ritual = run.practice === null ? null : (plugin.practice.book.practices.find((p) => p.name === run.practice) ?? null);
     const got = ritual ? null : textField(did, { label: run.what ? "What did you get done?" : "What did you work on?", placeholder: "Optional, but it's what you'll read later", value: "" });
-    const next = ritual ? nextField(did) : null;
+    const lesson = ritual ? lessonFields(did, plugin.practice.find(ritual.name)?.note.next ?? null) : null;
     const note = ritual ? noteField(did, "Anything to note?", "Optional. It's kept in this routine's own note") : null;
     const when = form.createDiv({ cls: "vk-box" });
     const row = when.createDiv({ cls: "vk-times" });
@@ -335,13 +335,14 @@ export class StopModal extends Modal {
         const said = cleanFieldText(got?.input.value ?? "");
         const minutes = plugin.focus.stop({ startedAt: span.start, endedAt: span.end, ...(run.what ? { got: said } : { what: said }) });
         void plugin.cheerStop(run.what ? run : { ...run, what: said }, run.banked + minutes);
-        const words = noteWords(note?.value ?? "", cleanFieldText(next?.value ?? ""));
+        const words = note?.value.trim() ?? "";
+        const learned = lesson?.read();
         // If it can't be saved, the words stay on screen to copy.
-        if (ritual && words) void plugin.ritualNotes.write(ritual, stamp(span.start).slice(0, 10), words).catch((e2: unknown) => new Notice(`Could not save your note (${e2 instanceof Error ? e2.message : String(e2)}). You wrote:\n${words}`, 0));
+        if (ritual && learned && (words || hasLesson(learned))) void plugin.ritualNotes.write(ritual, stamp(span.start).slice(0, 10), words, learned).catch((e2: unknown) => new Notice(`Could not save your note (${e2 instanceof Error ? e2.message : String(e2)}). You wrote:\n${[words, learned.next].filter((x) => x !== "").join("\n")}`, 0));
       }
       this.finish(false);
     });
-    window.setTimeout(() => (next ?? got?.input)?.focus(), 0);
+    window.setTimeout(() => (lesson ?? got)?.input.focus(), 0);
   }
 
   private finish(goOn: boolean): void {

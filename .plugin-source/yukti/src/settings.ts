@@ -464,7 +464,7 @@ export class YuktiSettingTab extends PluginSettingTab {
     text(files, "Focus Log", "Every focus on a task with its start and end. Routines keep theirs in their own notes.", s.focusLogFile, "Focus Log.md", (v) => ({ focusLogFile: v.trim() || DEFAULT_SETTINGS.focusLogFile }));
     text(files, "Day Log", "One line per day from Plan tomorrow: finished, slipped and why, and your correction.", s.dayLogFile, "Day Log.md", (v) => ({ dayLogFile: v.trim() || DEFAULT_SETTINGS.dayLogFile }));
     text(files, "Old Practice note", "Only for routines made before 1.27. What it knew is moved into each routine's own note, once.", s.practiceFile, "Practice.md", (v) => ({ practiceFile: v.trim() || DEFAULT_SETTINGS.practiceFile }));
-    text(files, "Template for a new routine", "Its “## ” parts go into the note of every routine you add. Codes filled: {{title}} {{date}}. Empty = the built-in one.", s.skillTemplate, "Templates/Routine.md", (v) => ({ skillTemplate: normalizeFolder(v) }));
+    text(files, "Template for a new routine", "Its “## ” parts go into the note of every routine you add. Codes filled: {{title}} {{date}}. Keep “Try next”, “What works” and “What doesn't work”: Yukti writes there. Empty = the built-in one.", s.skillTemplate, "Templates/Routine.md", (v) => ({ skillTemplate: normalizeFolder(v) }));
     text(files, "Folder for routine notes", "Each routine has one note here, and it holds everything: the plan, every time, your words. Empty = beside the Day Log.", s.ritualFolder, "Routines", (v) => ({ ritualFolder: normalizeFolder(v) }));
 
     // ---------- 7. New tasks ----------

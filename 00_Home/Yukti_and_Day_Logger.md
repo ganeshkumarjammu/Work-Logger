@@ -17,12 +17,12 @@ Two add-ons that work beside Work OS Logger. They need no internet and no accoun
 - Task notes keep the Work OS words: `todo`, `doing`, `done`, `est_mins`, `actual_mins`.
 - Quick tasks go to [[Tasks]] under *Next (this week)*.
 - The *Shutdown* list and learning notes are routine, so they aren't shown as tasks.
-- Their own records are made the first time they're needed: `Focus_Log` (tasks) and `Day_Log` in `02_Journal`. Each routine gets its own note in `08_Growth/Routines`, which holds everything about it: the plan, a line every time you do it, and a summary on top: days done and missed, consistency, total time.
+- Their own records are made the first time they're needed: `Focus_Log` (tasks) and `Day_Log` in `02_Journal`. Each routine gets its own note in `08_Growth/Routines`, which holds everything about it: the plan, a line every time you do it, and a summary on top: days done and missed, consistency, total time. When you stop a routine, Yukti asks what will help next time and keeps it under *Try next*. The time after, *Did it help?* moves it to *What works* or *What doesn't work*.
 
 ## Install them in another vault
 
 **One at a time, by hand** (computer or phone):
-1. Get the zip from `.workos-update/plugins/`: `yukti-2.4.1.zip` or `day-logger-2.9.1.zip`. On a computer you may have to show hidden folders; on GitHub it's just a folder.
+1. Get the zip from `.workos-update/plugins/`: `yukti-2.5.0.zip` or `day-logger-2.9.1.zip`. On a computer you may have to show hidden folders; on GitHub it's just a folder.
 2. In your vault, open `.obsidian/plugins/` (make `plugins` if it isn't there). Make a folder named exactly `yukti` or `day-logger`, and unzip into it. `main.js` must be directly inside.
 3. Restart Obsidian. Settings → **Community plugins** → turn them on → switch on **Yukti** or **Day Logger**.
 

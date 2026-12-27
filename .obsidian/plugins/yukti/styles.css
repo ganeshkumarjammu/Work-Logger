@@ -965,7 +965,11 @@ body.is-phone:has(> .vk-banner.is-bottom) .th-root:not(.th-in-note) { padding-bo
 .th-root .th-row-meta button.th-date { font-size: inherit; }
 .th-datebox { display: flex; flex-direction: column; gap: var(--size-4-2); }
 .th-datequick { display: flex; flex-wrap: wrap; gap: var(--size-4-1); }
-.th-datequick button[aria-pressed="true"] { background: var(--interactive-accent); color: var(--text-on-accent); }
+.th-tried { display: flex; align-items: center; gap: var(--size-4-1); }
+.th-tried-ask { font-weight: var(--font-semibold); }
+.th-tried-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.is-mobile .modal .th-tried button { min-width: 48px; min-height: 40px; }
+.modal :is(.th-datequick, .th-tried) button[aria-pressed="true"]:not(.vk-text-btn) { background: var(--interactive-accent); color: var(--text-on-accent); }
 .th-quick :is(input[type="date"], input[type="time"]) { min-height: 38px; border-radius: var(--radius-m); cursor: pointer; }
 .th-quick-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--size-4-3); }
 @container th (max-width: 640px) {

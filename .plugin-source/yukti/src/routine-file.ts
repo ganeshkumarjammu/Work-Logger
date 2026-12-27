@@ -13,7 +13,7 @@ export interface RoutineFile {
   /** Oldest first. More than one when its days were changed, or it was ended and taken up again. */
   plans: Practice[];
   lines: RoutineLines;
-  /** Your last answer to "What will help me next time?" */
+  /** The first line under "Try next". */
   next: string | null;
   /** A plan line that can't be read, as written. Told, never guessed. */
   unread: string | null;

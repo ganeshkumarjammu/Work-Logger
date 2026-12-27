@@ -5,7 +5,7 @@ import type YuktiPlugin from "./main";
 import { retitle, withDayNote } from "./note-log";
 import type { Practice } from "./practice-log";
 import { fileNameOf, withPlans } from "./routine-file";
-import { QUESTION, ROUTINE_TEMPLATE, noteWords, withTemplate } from "./skill";
+import { QUESTION, ROUTINE_TEMPLATE, withLesson, withTemplate, hasLesson, type Lesson } from "./skill";
 import { cleanFieldText } from "./model";
 import { routineFolder } from "./routine-store";
 
@@ -26,11 +26,26 @@ export function noteField(box: HTMLElement, label: string, placeholder: string):
   return area;
 }
 
-/** Asked after every time, of every routine. */
-export function nextField(box: HTMLElement): HTMLInputElement {
+/** Asked after every time, of every routine: did what you tried help, and what's next? Both can be left out. */
+export function lessonFields(box: HTMLElement, tried: string | null): { input: HTMLInputElement; read: () => Lesson } {
+  let helped: boolean | null = null;
+  if (tried !== null) {
+    const id = nextId("tried");
+    const row = box.createDiv({ cls: "th-tried", attr: { role: "group", "aria-labelledby": id } });
+    const words = row.createDiv({ cls: "th-tried-words", attr: { id } });
+    words.createSpan({ cls: "th-tried-ask", text: "Did it help?" });
+    words.createSpan({ text: ` ${tried}` });
+    const all = [true, false].map((v) => ({ v, b: row.createEl("button", { text: v ? "Yes" : "No", attr: { type: "button", "aria-pressed": "false", title: v ? "Moves it to “What works”" : "Moves it to “What doesn't work”" } }) }));
+    for (const { v, b } of all) b.addEventListener("click", () => {
+      // The same one again takes the answer back.
+      helped = helped === v ? null : v;
+      for (const x of all) x.b.setAttr("aria-pressed", String(helped === x.v));
+    });
+  }
   const wrap = box.createEl("label", { cls: "vk-field" });
   wrap.createSpan({ text: QUESTION });
-  return wrap.createEl("input", { type: "text", attr: { placeholder: "Optional. You'll see it when you start again", autocomplete: "off" } });
+  const input = wrap.createEl("input", { type: "text", attr: { placeholder: "Optional. You'll see it when you start again", autocomplete: "off" } });
+  return { input, read: () => ({ tried, helped, next: cleanFieldText(input.value) }) };
 }
 
 /** One note per routine, made with the routine itself: its plan, its times and your words. The daily note only gets a link. */
@@ -39,6 +54,11 @@ export class RitualNotes {
 
   constructor(private readonly plugin: YuktiPlugin) {
     this.app = plugin.app;
+  }
+
+  /** The headings a routine's note uses itself. */
+  private own(): string[] {
+    return ["## Summary", HEADING, this.plugin.settings.taskLogHeading];
   }
 
   private path(name: string): string {
@@ -71,10 +91,10 @@ export class RitualNotes {
 
   /** Puts your template, or the built-in one, into a new routine's note. */
   async fill(p: Practice, file: TFile): Promise<void> {
-    const { skillTemplate: at, taskLogHeading } = this.plugin.settings;
+    const at = this.plugin.settings.skillTemplate;
     const own = at ? this.app.vault.getAbstractFileByPath(at.endsWith(".md") ? at : `${at}.md`) : null;
     const template = own instanceof TFile ? await this.app.vault.cachedRead(own) : ROUTINE_TEMPLATE;
-    await this.plugin.practice.write(file, (t) => withTemplate(t, template, { title: p.name, date: stamp(Date.now()).slice(0, 10) }, ["## Summary", HEADING, taskLogHeading]));
+    await this.plugin.practice.write(file, (t) => withTemplate(t, template, { title: p.name, date: stamp(Date.now()).slice(0, 10) }, this.own()));
   }
 
   /** Changes the plan lines of a routine that has a note. */
@@ -121,14 +141,13 @@ export class RitualNotes {
   }
 
   /** Throws when it can't be saved, so your words stay in the window. */
-  async write(p: Practice, day: string, words: string): Promise<void> {
+  async write(p: Practice, day: string, words: string, lesson: Lesson): Promise<void> {
     const file = await this.make(p);
-    await this.plugin.practice.write(file, (t) => withDayNote(t, HEADING, day, words));
+    await this.plugin.practice.write(file, (t) => withLesson(words === "" ? t : withDayNote(t, HEADING, day, words), lesson, this.own()));
   }
 }
 
 export class RitualNoteModal extends Modal {
-  private words: () => string = () => "";
 
   constructor(private readonly plugin: YuktiPlugin, private readonly p: Practice, private readonly day: string) {
     super(plugin.app);
@@ -141,12 +160,11 @@ export class RitualNoteModal extends Modal {
     const box = form.createDiv({ cls: "vk-box" });
     const area = noteField(box, "What did you notice today?", "What went well, what was hard, what to try next…");
     const err = box.querySelector<HTMLElement>(".vk-err");
-    const next = nextField(box);
-    this.words = () => noteWords(area.value, cleanFieldText(next.value));
+    const lesson = lessonFields(box, plugin.practice.find(p.name)?.note.next ?? null).read;
     const actions = form.createDiv({ cls: "vk-actions" });
     actions.createEl("button", { text: "Open its note", attr: { type: "button" } }).addEventListener("click", () => {
       // Words already typed go with you.
-      void this.save(area, err, false).then((ok) => {
+      void this.save(area, err, lesson(), false).then((ok) => {
         if (!ok) return;
         this.close();
         void plugin.ritualNotes.open(p);
@@ -157,7 +175,7 @@ export class RitualNoteModal extends Modal {
       e.preventDefault();
       if (submit.disabled) return;
       submit.disabled = true;
-      void this.save(area, err, true).then((ok) => {
+      void this.save(area, err, lesson(), true).then((ok) => {
         submit.disabled = false;
         if (ok) this.close();
       });
@@ -165,9 +183,9 @@ export class RitualNoteModal extends Modal {
     window.setTimeout(() => area.focus(), 0);
   }
 
-  private async save(area: HTMLTextAreaElement, err: HTMLElement | null, must: boolean): Promise<boolean> {
-    const words = this.words();
-    if (words === "") {
+  private async save(area: HTMLTextAreaElement, err: HTMLElement | null, lesson: Lesson, must: boolean): Promise<boolean> {
+    const words = area.value.trim();
+    if (words === "" && !hasLesson(lesson)) {
       if (!must) return true;
       err?.setText("Write something first.");
       area.setAttr("aria-invalid", "true");
@@ -175,8 +193,8 @@ export class RitualNoteModal extends Modal {
       return false;
     }
     try {
-      await this.plugin.ritualNotes.write(this.p, this.day, words);
-      new Notice(`Saved in “${this.p.name}”.`);
+      await this.plugin.ritualNotes.write(this.p, this.day, words, lesson);
+      new Notice(lesson.helped ? `One more thing that works, in “${this.p.name}”.` : `Saved in “${this.p.name}”.`);
       return true;
     } catch (e: unknown) {
       err?.setText(`Could not save it: ${e instanceof Error ? e.message : String(e)}`);

@@ -150,7 +150,7 @@ function renderOne(ul: HTMLElement, host: PaneHost, p: Practice, today: string):
   if (p.why) meta.createSpan({ cls: "th-row-why", text: p.why });
   if (late) meta.createSpan({ cls: "th-nudge", text: late });
   const next = store.find(p.name)?.note.next;
-  if (next) meta.createSpan({ cls: "th-row-why", text: `Next time: ${next}` });
+  if (next) meta.createSpan({ cls: "th-row-why", text: `Try next: ${next}` });
 
   // Its last turns as they really went: filled = done, hollow = still open. The rest of the numbers are one hover away, and in Year.
   const strip: string[] = [];
